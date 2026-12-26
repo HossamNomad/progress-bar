@@ -2,9 +2,13 @@
 // The bar in Codex: a local MCP server, without dependencies. Codex starts it, and talks to it by lines of JSON.
 // It shows one page (page.html), beside a conversation or from the sidebar, and gives the model the tool that fills the bar.
 import { appendFileSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import { Bar, isFrench } from './bar.mjs'
+
+// Windows locks the folder a program stands in, and Codex replaces this one at each update.
+process.chdir(homedir())
 
 const here = name => new URL(name, import.meta.url)
 const { version } = JSON.parse(readFileSync(here('../.claude-plugin/plugin.json'), 'utf8'))
