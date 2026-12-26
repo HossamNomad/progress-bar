@@ -1,0 +1,28 @@
+{
+  "name": "progress-bar",
+  "version": "1.0.0",
+  "description": "A progress bar for every conversation: what is done, what is next, what waits for you.",
+  "author": {
+    "name": "progress-bar"
+  },
+  "skills": "./skills/",
+  "mcpServers": "./codex/mcp.json",
+  "hooks": "./codex/hooks.json",
+  "interface": {
+    "displayName": "Progress bar",
+    "shortDescription": "What is done, what is next, what waits for you",
+    "longDescription": "A bar beside each conversation: its steps, what gets built, the last answer in a few lines, and the question to settle in one click. It speaks English and French. Everything stays on your computer.",
+    "developerName": "progress-bar",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "composerIcon": "./codex/icon.svg",
+    "logo": "./codex/icon.svg",
+    "defaultPrompt": [
+      "Open the progress bar."
+    ]
+  }
+}

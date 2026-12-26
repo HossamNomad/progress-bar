@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "progress-bar": {
+      "command": "node",
+      "args": ["./codex/server.mjs"],
+      "cwd": ".",
+      "env_vars": ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "PROGRESS_BAR_HOME", "PROGRESS_BAR_LANGUAGE", "PROGRESS_BAR_LOG", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "PATH", "LANG", "WSL_DISTRO_NAME"]
+    }
+  }
+}

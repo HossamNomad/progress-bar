@@ -1,0 +1,16 @@
+{
+  "name": "progress-bar",
+  "version": "1.0.0",
+  "description": "A progress bar for every conversation, above the prompt box: what is done, what is next, what waits for you.",
+  "author": { "name": "progress-bar" },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Language / Langue",
+      "description": "The language of the bar. La langue de la barre.",
+      "options": ["English", "Français"],
+      "default": "English"
+    }
+  }
+}

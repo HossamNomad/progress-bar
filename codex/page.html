@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Progress</title>
+<style>
+/* Sizes: 1 column = 8.4 px, 1 row = 20 px, a vertical gap or padding of 1 = 10 px. The bar is drawn for these. */
+:root{color-scheme:light;--text:rgba(0,0,0,.9);--success:rgb(0,108,16);--suggestion:rgb(23,87,172);--permission:rgb(23,87,172);--autoAccept:rgb(84,55,184);--error:rgb(164,37,40);--warning:rgb(137,89,2);--inactive:rgba(0,0,0,.6);--promptBorder:rgba(11,11,11,.2);--border:rgba(0,0,0,.08);--page:#fff;--band:#f1f0ec;--sheet:#fff;--shadow:0 0 0 1px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.14);--main:#0b0b0b;--on-main:#fff}
+:root[data-theme=dark]{color-scheme:dark;--text:rgba(255,255,255,.93);--success:rgb(83,197,86);--suggestion:rgb(106,171,241);--permission:rgb(106,171,241);--autoAccept:rgb(168,154,240);--error:rgb(244,144,144);--warning:rgb(228,156,6);--inactive:rgba(255,255,255,.57);--promptBorder:rgba(255,255,255,.2);--border:rgba(255,255,255,.1);--page:#1f1f1e;--band:#2c2c2a;--sheet:#2c2c2a;--shadow:0 0 0 1px rgba(255,255,255,.1),0 8px 24px rgba(0,0,0,.5);--main:#fff;--on-main:#0b0b0b}
+*{box-sizing:border-box}
+html{scrollbar-gutter:stable;scrollbar-width:thin}
+html,body{margin:0;background:var(--page);color:var(--text)}
+body{font:400 14px/20px "Anthropic Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+#band{position:relative;margin:28px 12px 12px;padding:14px 12px;border-radius:14px;background:var(--band)}
+#behind{position:absolute;left:0;right:0;top:0;height:0}
+#behind:empty,#band[hidden],#pane[hidden]{display:none}
+#band:not([hidden])~#pane{margin-top:44px}
+#pane{position:relative;margin:12px;padding:16px;border:1px solid var(--border);border-radius:14px}
+#close{position:absolute;right:20px;z-index:2;width:28px;height:28px;padding:6px;border:0;border-radius:8px;background:none;color:var(--inactive);cursor:pointer}
+#close:hover{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}
+#close[hidden]{display:none}
+.whole #pane{border:0;margin:0 auto;max-width:1290px}
+#note{margin:48px 24px;color:var(--inactive);text-align:center}
+#note:empty{display:none}
+.box{display:flex;position:relative;min-width:auto}
+.text{display:block;min-width:0;overflow-wrap:break-word;white-space:pre-wrap}
+button{font:inherit;color:inherit;margin:0}
+.card{display:block;width:100%;min-width:0;padding:0;border:0;background:none;text-align:start;cursor:pointer}
+.push{flex-shrink:0;height:28px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:none;white-space:nowrap;cursor:pointer}
+.push:hover{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.push.primary{background:var(--main);color:var(--on-main)}
+.push.primary:hover{opacity:.86}
+.push.secondary{border-color:var(--promptBorder)}
+:focus-visible{outline:2px solid var(--suggestion);outline-offset:1px}
+.card:focus-visible{border-radius:10px}
+a{color:var(--suggestion);text-decoration:none;border-radius:3px;cursor:pointer}
+a:hover{text-decoration:underline}
+img{display:block;flex-shrink:0;max-width:100%}
+form{display:flex;gap:8px;width:100%}
+input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--promptBorder);border-radius:8px;background:transparent;color:inherit;font:inherit}
+input::placeholder{color:var(--inactive)}
+.tip{position:fixed!important;z-index:9;max-width:360px;max-height:70vh;overflow:auto;padding:12px;border-radius:12px;background:var(--sheet);box-shadow:var(--shadow);left:0;top:0}
+</style>
+</head>
+<body>
+<div id="band" hidden><div id="behind"></div><div id="bar"></div></div>
+<div id="pane" hidden></div>
+<button id="close" type="button" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
+<div id="note" role="status"></div>
+<script>
+'use strict'
+// The bar's drawing, as the plugin gives it (a tree of boxes, texts, pictures and buttons), laid out on this page.
+const COLUMN = 8.4, ROW = 20, GAP = 10
+const $ = id => document.getElementById(id)
+const px = (n, unit) => (typeof n === 'number' ? n * unit + 'px' : n)
+const GAPS = { xs: '4px', sm: '8px', md: '12px', lg: '16px', xl: '24px' }
+const gap = (n, unit) => GAPS[n] ?? px(n, unit)
+const NAMED = new Set(['text', 'success', 'suggestion', 'permission', 'autoAccept', 'error', 'warning', 'inactive', 'promptBorder'])
+const color = c => (NAMED.has(c) ? `var(--${c})` : c)
+
+const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20], title: [22, 28] }
+const WEIGHTS = { regular: 400, medium: 500, semibold: 580, bold: 600 }
+const SIDES = [['marginTop', 'marginY', 'margin', GAP], ['marginBottom', 'marginY', 'margin', GAP], ['marginLeft', 'marginX', 'margin', COLUMN], ['marginRight', 'marginX', 'margin', COLUMN], ['paddingTop', 'paddingY', 'padding', GAP], ['paddingBottom', 'paddingY', 'padding', GAP], ['paddingLeft', 'paddingX', 'padding', COLUMN], ['paddingRight', 'paddingX', 'padding', COLUMN]]
+
+const images = new Map()
+const flat = children => (Array.isArray(children) ? children.flatMap(flat) : children === null || children === undefined || typeof children === 'boolean' ? [] : [children])
+
+function paint(style, p) {
+  if (p.backgroundColor) style.background = color(p.backgroundColor)
+  if (p.borderColor && style.borderWidth) style.borderColor = color(p.borderColor)
+}
+function box(p) {
+  const n = document.createElement('div'), s = n.style
+  n.className = 'box'
+  for (const k of ['flexDirection', 'alignItems', 'alignSelf', 'justifyContent', 'flexWrap', 'flexGrow', 'flexShrink', 'overflow', 'position', 'display', 'opacity']) if (p[k] !== undefined) s[k] = p[k]
+  for (const k of ['width', 'minWidth', 'maxWidth', 'left', 'right']) if (p[k] !== undefined) s[k] = px(p[k], COLUMN)
+  for (const k of ['height', 'minHeight', 'maxHeight', 'top', 'bottom']) if (p[k] !== undefined) s[k] = px(p[k], ROW)
+  const g = p.gap
+  if ((p.rowGap ?? g) !== undefined) s.rowGap = gap(p.rowGap ?? g, GAP)
+  if ((p.columnGap ?? g) !== undefined) s.columnGap = gap(p.columnGap ?? g, COLUMN)
+  if (p.borderStyle) {
+    Object.assign(s, { borderWidth: '1px', borderStyle: 'solid', borderColor: 'var(--border)' })
+    s.borderRadius = '12px'
+    if (p.padding === undefined) s.padding = '12px 16px'
+  }
+  for (const [side, axis, all, unit] of SIDES) {
+    const v = p[side] ?? p[axis] ?? p[all]
+    if (v !== undefined) s[side] = px(v, unit)
+  }
+  if (typeof p.blur === 'number') s.filter = `blur(${p.blur * COLUMN}px)`
+  paint(s, p)
+  return n
+}
+function text(p, isInside) {
+  const n = document.createElement('span'), s = n.style
+  if (!isInside) n.className = 'text'
+  const size = SIZES[p.size] ?? (isInside ? null : SIZES.body)
+  if (size) (s.fontSize = size[0] + 'px'), (s.lineHeight = size[1] + 'px')
+  const weight = WEIGHTS[p.weight] ?? (p.bold ? 600 : null)
+  if (weight) s.fontWeight = weight
+  if (p.dimColor) s.color = 'var(--inactive)'
+  if (p.color) s.color = color(p.color)
+  if (p.backgroundColor) s.background = color(p.backgroundColor)
+  if (p.italic) s.fontStyle = 'italic'
+  if (p.underline || p.strikethrough) s.textDecoration = [p.underline && 'underline', p.strikethrough && 'line-through'].filter(Boolean).join(' ')
+  if (p.tabular) s.fontVariantNumeric = 'tabular-nums'
+  if (/^truncate/.test(p.wrap ?? '')) Object.assign(s, { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' })
+  else if (p.maxLines) Object.assign(s, { display: '-webkit-box', webkitBoxOrient: 'vertical', webkitLineClamp: p.maxLines, overflow: 'hidden' })
+  return n
+}
+const isDrawing = n => n && typeof n === 'object' && (['Box', 'Svg', 'Image'].includes(n.type) || flat(n.children).some(isDrawing))
+
+// A hover belongs to the nearest box with a key, this one included; what it reveals opens above, and stays while pointed at.
+function hovers(node, p, scope) {
+  if (!p.hover || !scope) return
+  const { display, ...over } = p.hover
+  if (display === 'flex') return void scope.tips.push(node)
+  const before = node.getAttribute('style')
+  scope.on.push(() => paint(node.style, over))
+  scope.off.push(() => node.setAttribute('style', before))
+}
+function openScope(node) {
+  const scope = { node, tips: [], on: [], off: [] }
+  node.addEventListener('mouseenter', () => {
+    scope.on.forEach(f => f())
+    clearTimeout(tip?.from === node ? closing : 0)
+  })
+  // A redraw may slide a box under a still pointer: only a real move opens its sheet.
+  node.addEventListener('mousemove', e => (e.movementX || e.movementY) && scope.tips.length && showTip(scope))
+  node.addEventListener('mouseleave', e => {
+    scope.off.forEach(f => f())
+    if (scope.tips.length) hideTip(e)
+  })
+  return scope
+}
+
+let tip = null, closing = 0
+const shut = () => {
+  clearTimeout(closing)
+  tip?.node.remove()
+  tip = null
+}
+function showTip({ node, tips }) {
+  clearTimeout(closing)
+  if (tip?.from === node) return
+  shut()
+  const sheet = tips[0]
+  sheet.classList.add('tip')
+  sheet.style.display = 'flex'
+  document.body.append(sheet)
+  const at = node.getBoundingClientRect(), own = sheet.getBoundingClientRect()
+  const left = Math.max(8, Math.min(at.left + at.width / 2 - own.width / 2, document.body.clientWidth - own.width - 8))
+  const above = at.top - own.height - 6
+  Object.assign(sheet.style, { left: left + 'px', top: (above >= 8 ? above : Math.max(8, Math.min(at.bottom + 6, innerHeight - own.height - 8))) + 'px', right: 'auto', bottom: 'auto' })
+  sheet.onmouseenter = () => clearTimeout(closing)
+  sheet.onmouseleave = hideTip
+  tip = { from: node, node: sheet }
+}
+function hideTip() {
+  clearTimeout(closing)
+  closing = setTimeout(shut, 160)
+}
+addEventListener('scroll', shut, { passive: true })
+addEventListener('keydown', e => e.key === 'Escape' && shut())
+
+function draw(n, scope, place, isInside = false) {
+  if (typeof n !== 'object') return document.createTextNode(String(n))
+  const p = n.props ?? {}, children = flat(n.children)
+  const fill = (node, inner, inText = false) => {
+    for (const c of children) node.append(draw(c, inner, place, inText))
+    return node
+  }
+  const act = (what, value) => p[what] && press(place, p[what].do, value)
+  switch (n.type) {
+    case 'Box': {
+      const node = box(p)
+      const inner = p.key ? openScope(node) : scope
+      hovers(node, p, inner)
+      return fill(node, inner)
+    }
+    case 'Text':
+      return fill(text(p, isInside), scope, true)
+    case 'Svg':
+    case 'Image': {
+      const node = document.createElement('img')
+      const source = typeof p.source === 'object' ? images.get(p.source?.image) : p.source
+      node.src = String(source).startsWith('<') ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source) : String(source ?? '')
+      node.alt = p.alt ?? ''
+      node.draggable = false
+      if (p.width) node.style.width = p.width + 'px'
+      if (p.height) node.style.height = p.height + 'px'
+      return node
+    }
+    case 'Button': {
+      const node = document.createElement('button')
+      node.type = 'button'
+      node.dataset.key = p.key ?? p.label ?? ''
+      node.onclick = () => act('onPress')
+      if (children.some(isDrawing)) {
+        node.className = 'card'
+        if (p.label) node.setAttribute('aria-label', p.label)
+        return fill(node, scope)
+      }
+      node.className = `push ${p.plain ? '' : (p.variant ?? 'secondary')}`
+      if (children.length) fill(node, scope, true)
+      else node.textContent = p.label ?? ''
+      return node
+    }
+    case 'Link': {
+      const node = document.createElement('a')
+      node.className = 'text'
+      node.href = p.href
+      node.dataset.key = p.key ?? p.href
+      node.onclick = e => (e.preventDefault(), openLink(p.href))
+      if (children.length) return fill(node, scope, true)
+      node.textContent = p.label ?? p.href
+      return node
+    }
+    case 'Input': {
+      const form = document.createElement('form'), field = document.createElement('input'), send = document.createElement('button')
+      field.placeholder = p.placeholder ?? ''
+      field.setAttribute('aria-label', p.placeholder ?? '')
+      field.value = p.value ?? ''
+      field.dataset.key = p.key ?? ''
+      field.oninput = () => act('onInput', field.value)
+      send.className = 'push secondary'
+      send.style.height = '32px'
+      send.textContent = p.submitLabel ?? 'OK'
+      form.onsubmit = e => (e.preventDefault(), act('onSubmit', field.value))
+      form.append(field, send)
+      return form
+    }
+    case 'Progress': {
+      const node = document.createElement('progress')
+      node.max = p.max ?? 100
+      node.value = p.value ?? 0
+      return node
+    }
+    default:
+      return fill(document.createElement('div'), scope)
+  }
+}
+
+// --- What is on screen ---
+
+const shown = { bar: '', behind: '', pane: '' }
+// A redraw keeps what is being typed, and where the keyboard is.
+function put(where, tree) {
+  const host = $(where), active = document.activeElement
+  const key = host.contains(active) ? active.dataset.key : null
+  const typed = active instanceof HTMLInputElement ? { value: active.value, from: active.selectionStart, to: active.selectionEnd } : null
+  shut()
+  host.replaceChildren(...flat(tree).map(n => draw(n, null, where)))
+  const again = key ? host.querySelector(`[data-key="${CSS.escape(key)}"]`) : null
+  if (!again) return
+  if (typed && again instanceof HTMLInputElement) {
+    again.value = typed.value
+    again.focus({ preventScroll: true })
+    again.setSelectionRange(typed.from, typed.to)
+  } else again.focus({ preventScroll: true })
+}
+function show(view) {
+  if (view.reset) images.clear()
+  for (const [hash, uri] of Object.entries(view.images ?? {})) images.set(hash, uri)
+  for (const where of ['bar', 'behind', 'pane']) {
+    const next = view[where]
+    if (!next || next.hash === shown[where]) continue
+    if (next.tree !== undefined) put(where, next.tree)
+    shown[where] = next.hash
+  }
+  $('band').hidden = !view.bar?.hash
+  $('pane').hidden = !view.pane?.hash
+  $('close').hidden = !view.close
+  $('close').ariaLabel = view.close ?? ''
+  $('close').style.top = $('pane').offsetTop - 34 + 'px'
+  $('note').textContent = view.note ?? ''
+  document.body.classList.toggle('whole', !view.bar?.hash)
+  if (view.title) document.title = view.title
+  if (view.top) $('pane').scrollIntoView({ block: view.bar?.hash ? 'nearest' : 'start' })
+}
+const theme = name => {
+  if (name === 'light' || name === 'dark') document.documentElement.dataset.theme = name
+}
+
+// --- The host: Codex, by messages. A test page may take its place. ---
+
+let last = 0
+const waiting = new Map()
+const post = m => parent.postMessage({ jsonrpc: '2.0', ...m }, '*')
+const ask = (method, params) => new Promise((ok, no) => {
+  const id = ++last
+  waiting.set(id, { ok, no })
+  post({ id, method, params })
+})
+addEventListener('message', e => {
+  const m = e.data
+  if (e.source !== parent || !m || m.jsonrpc !== '2.0') return
+  if (m.method === undefined) {
+    const w = waiting.get(m.id)
+    waiting.delete(m.id)
+    return m.error ? w?.no(new Error(m.error.message)) : w?.ok(m.result)
+  }
+  if (m.method === 'ui/notifications/tool-result') return started(m.params)
+  if (m.method === 'ui/notifications/host-context-changed') return theme(m.params?.theme)
+  if (m.id !== undefined) post({ id: m.id, result: {} }) // ping, teardown
+})
+
+let here = null, isBusy = false, again = false, hasStarted
+const ready = new Promise(ok => (hasStarted = ok))
+const started = result => {
+  const s = result?.structuredContent
+  if (s?.thread !== undefined) hasStarted(s)
+}
+
+const columns = () => ({
+  columns: Math.floor((document.body.clientWidth - 48) / COLUMN),
+  paneColumns: Math.floor((Math.min(1290, document.body.clientWidth - (here?.place === 'global' ? 0 : 24)) - 34) / COLUMN),
+})
+async function look(presses = []) {
+  if (!here) return
+  if (isBusy) return void ((again = true), queue.push(...presses))
+  isBusy = true
+  try {
+    const r = await ask('tools/call', { name: 'progress_view', arguments: { ...here, ...columns(), seen: shown, known: known(), presses } })
+    const view = r?.structuredContent
+    if (view) {
+      show(view)
+      for (const t of view.todo ?? []) await carry(t)
+    }
+  } catch {
+    // the host was busy: the next look will do
+  }
+  isBusy = false
+  if (again) {
+    again = false
+    void look(queue.splice(0))
+  }
+}
+const queue = []
+let page = Math.random().toString(36).slice(2)
+const known = () => page + ':' + images.size
+const press = (place, id, value) => void look([{ place, id, hash: shown[place], ...(value === undefined ? {} : { value }) }])
+$('close').onclick = () => press('pane', 'close')
+const openLink = url => void ask('ui/open-link', { url }).catch(() => undefined)
+
+// A sentence goes to the prompt box as a draft. Nothing is ever sent for the person.
+async function carry({ kind, text: words }) {
+  if (kind === 'link') return openLink(words)
+  const target = kind === 'new' ? 'new' : 'active'
+  try {
+    const r = await ask('ui/message', { role: 'user', content: [{ type: 'text', text: words }], _meta: { 'openai/message': { target, send: false } } })
+    if (!r?.isError) return
+  } catch {
+    // no prompt box here: the server copies it instead
+  }
+  await ask('tools/call', { name: 'progress_view', arguments: { ...here, ...columns(), seen: shown, known: known(), presses: [], refused: words } }).then(r => r?.structuredContent && show(r.structuredContent), () => undefined)
+}
+
+async function start() {
+  theme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+  const hello = await ask('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'progress-bar', version: '1.0.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } })
+  theme(hello?.hostContext?.theme)
+  post({ method: 'ui/notifications/initialized' })
+  here = await ready
+  await look()
+  setInterval(() => document.visibilityState === 'visible' && void look(), 2000)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void look())
+  let width = innerWidth, late = 0
+  addEventListener('resize', () => {
+    if (innerWidth === width) return
+    width = innerWidth
+    clearTimeout(late)
+    late = setTimeout(() => void look(), 120)
+  })
+  new ResizeObserver(() => post({ method: 'ui/notifications/size-changed', params: { height: Math.ceil(document.body.scrollHeight) } })).observe(document.body)
+}
+if (!window.isTest) void start()
+</script>
+</body>
+</html>

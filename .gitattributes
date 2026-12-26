@@ -1,0 +1,3 @@
+* text=auto eol=lf
+codex/bar-*.mjs linguist-generated
+hooks/en/** linguist-generated

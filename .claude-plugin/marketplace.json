@@ -1,0 +1,5 @@
+{
+  "name": "progress-bar",
+  "owner": { "name": "progress-bar" },
+  "plugins": [{ "name": "progress-bar", "source": "./", "description": "A progress bar for every conversation, in Claude Code and in Codex." }]
+}
