@@ -83,6 +83,20 @@ essai('des créations toutes au même stade : les étapes prennent les colonnes,
   expect(monde.champ.envois).toBe(0)
 })
 
+essai('une étape qui attend la personne va dans « À toi » et se répond, sans rien envoyer', async ($, on) => {
+  const r = avec(vol => {
+    vol.projets = []
+    vol.etapes = etapes('Relevé*', 'Ton accord', 'Coupures')
+  })
+  const { monde, monte } = await ouvrir($, on, { registre: r })
+  const mots = await aLEcran(monte)
+  for (const nom of ['À faire', 'À toi', 'Fait', 'Ton accord', 'Répondre']) expect(mots).toContain(nom)
+  for (const nom of ['En cours', 'Continuer']) expect(mots).not.toContain(nom)
+  await appuyer(monte, 'kanban-etape-1-lancer')
+  expect(monde.champ.texte).toMatch(/^Pour « Site de vols en ballon », étape « Ton accord »\..* Ma réponse : $/)
+  expect(monde.champ.envois).toBe(0)
+})
+
 essai('une étape qui porte le nom d’une création prend son image', async ($, on) => {
   const r = avec(vol => {
     vol.projets = [vol.projets![0]!]
@@ -157,4 +171,13 @@ essai('dans quatre colonnes serrées, un nom courant se lit en entier', async ($
   const [tous, lus] = [Object.values(noms).flat(), ecrits(await monte.dessin.drawn())]
   expect(lus.filter(x => x.length > 3 && tous.some(nom => nom !== x && nom.startsWith(x)))).toEqual([])
   expect(tous.filter(nom => lus.includes(nom)).length >= 8).toBe(true)
+})
+
+essai('une création prête qui attend la personne le reste : la colonne dit qui, la carte dit où elle en est', async ($, on) => {
+  const r = avec(vol => void (vol.projets = [{ nom: 'Page de vente', etat: 'developpe', attend: 'toi', pct: 67 }, { nom: 'Vieux site', etat: 'deploye' }, { nom: 'Film', etat: 'en-cours', pct: 20 }]))
+  const mots = await aLEcran((await ouvrir($, on, { registre: r })).monte)
+  const carte = mots.slice(mots.indexOf('À toi'))
+  expect(carte.some(m => m.includes('Page de vente'))).toBe(true)
+  expect(carte.some(m => m.includes('Prêt'))).toBe(true)
+  expect(mots.some(m => m.includes('67 %'))).toBe(false)
 })

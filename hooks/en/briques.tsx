@@ -34,6 +34,8 @@ import {
   segmentsProjet,
 } from './regle'
 import type { EtatSegment, Impact, LigneEtape, PartImpact, Segment, VueDossier } from './regle'
+import { groupe } from './guet'
+import type { Guet } from './guet'
 import type { GesteDit, Sorte } from './reponses'
 
 export type Elements = ReturnType<Dollar['ui']['resolve']>
@@ -47,6 +49,7 @@ export type Outils = {
   app: string | null // cette conversation, « local_… »
   aCartes: boolean // seule l'application de bureau dessine un bouton qui contient une image
   sansFiches: boolean // ni téléphone ni page neuve : pas de survol, ou trop lourd
+  guet?: Guet // attend que la souris s'arrête ; sans lui, une fiche s'ouvre dès qu'elle passe
   suivie?: string | null // le travail que la personne a choisi de suivre dans cette conversation
 }
 
@@ -74,8 +77,11 @@ export const AMBRE = 'warning'
 export const GRIS = 'inactive'
 export const PISTE = 'promptBorder'
 export const SANS_BORD = '#00000000'
+// Un aplat prend une teinte adoucie ; un texte garde celle du thème, qui reste lisible de jour comme de nuit.
+const APLATS: Record<string, string> = { [VERT]: '#4FA578', [BLEU]: '#6690DC', [VIOLET]: '#9480D6', [ROUGE]: '#D06E70', [AMBRE]: '#D2954A', [GRIS]: '#A3A3A0' }
+export const aplat = (couleur: string) => APLATS[couleur] ?? couleur
 // Un verre bleuté, de jour comme de nuit : ce qui est choisi, et ce qu'on survole.
-export const VERRE = { choisi: '#5C78FF30', survol: '#5C78FF1C' }
+export const VERRE = { choisi: '#6A86E626', survol: '#6A86E616' }
 
 export const COULEUR_ETAT: Record<EtatProjet, string> = {
   'a-faire': GRIS,
@@ -135,7 +141,7 @@ const HAUTEUR_BARRE = 0.3
 // Un trait arrondi. Sans bord visible, le bord n'est là que pour l'arrondi : l'application n'arrondit que les boîtes bordées.
 const trait = (o: Outils, couleur: string, part: number, hauteur: number, bord = SANS_BORD) => {
   const { Box } = o.el
-  return <Box borderStyle="round" borderColor={bord} backgroundColor={couleur} padding={0} height={hauteur} minWidth={0} width={0} flexGrow={part} />
+  return <Box borderStyle="round" borderColor={aplat(bord)} backgroundColor={aplat(couleur)} padding={0} height={hauteur} minWidth={0} width={0} flexGrow={part} />
 }
 
 const rangeeDeTraits = (o: Outils, ecart: number, traits: (JSX.Element | false)[]) => {
@@ -155,7 +161,7 @@ const segment = (o: Outils, s: Segment, hauteur: number) => {
   const { Box } = o.el
   return (
     <Box flexDirection="row" borderStyle="round" borderColor={PISTE} backgroundColor={PISTE} padding={0} height={hauteur} minWidth={0} width={0} flexGrow={1}>
-      <Box borderStyle="round" borderColor={couleur} backgroundColor={couleur} padding={0} width={`${Math.max(s.part, 34)}%`} />
+      <Box borderStyle="round" borderColor={aplat(couleur)} backgroundColor={aplat(couleur)} padding={0} width={`${Math.max(s.part, 34)}%`} />
     </Box>
   )
 }
@@ -225,7 +231,7 @@ export const barreImpact = (o: Outils, i: Impact, hauteur = HAUTEUR_BARRE) =>
 export const pastilleImpact = (o: Outils, part: PartImpact) => {
   const { Box } = o.el
   const { fond, bord = SANS_BORD } = TEINTES_IMPACT[part]
-  return <Box borderStyle="round" borderColor={bord} padding={0} width={1} height={0.4} backgroundColor={fond} />
+  return <Box borderStyle="round" borderColor={aplat(bord)} padding={0} width={1} height={0.4} backgroundColor={aplat(fond)} />
 }
 
 // --- Les images et ce qui se clique ---
@@ -287,21 +293,41 @@ export const puce = (o: Outils, cle: string, label: string, estActive: boolean, 
 export const LARGEUR_FICHE = 316
 const PX_PAR_CARACTERE = 8.4
 
-// Une boîte et sa fiche au survol. L'application l'ouvre tout de suite, au-dessus, et on peut y cliquer.
-export const avecFiche = (o: Outils, cle: string, contenu: JSX.Element, fiche: () => JSX.Element, mesure: Record<string, unknown> = {}, largeur = LARGEUR_FICHE) => {
+// Un élément et ce qui s'ouvre au-dessus au survol. Avec un guetteur, seule la fiche où la souris s'est arrêtée entre
+// dans le dessin ; toutes sont pourtant préparées, pour que leurs images soient déjà là.
+export const ancre = (o: Outils, cle: string, mesure: Record<string, unknown>, contenu: JSX.Element | null, fiche: () => JSX.Element) => {
   const { Box } = o.el
+  const rang = o.guet?.ancres.push(cle)
+  const dedans = fiche()
+  const estLa = !o.guet || o.guet.montree === null || o.guet.montree === cle
   return (
-    <Box key={cle} flexDirection="column" minWidth={0} {...mesure}>
+    <Box key={cle} {...mesure} {...(rang ? { hover: { backgroundColor: SANS_BORD, scope: groupe(rang) } } : {})}>
       {contenu}
-      {!o.sansFiches && (
+      {estLa && (
         <Box position="absolute" display="none" hover={{ display: 'flex' }}>
-          <Box flexDirection="column" width={largeur / PX_PAR_CARACTERE} rowGap={0.8}>
-            {fiche()}
-          </Box>
+          {dedans}
         </Box>
       )}
     </Box>
   )
+}
+
+// Une boîte et sa fiche au survol ; on peut y cliquer.
+export const avecFiche = (o: Outils, cle: string, contenu: JSX.Element, fiche: () => JSX.Element, mesure: Record<string, unknown> = {}, largeur = LARGEUR_FICHE) => {
+  const { Box } = o.el
+  const boite = { flexDirection: 'column' as const, minWidth: 0, ...mesure }
+  if (o.sansFiches) {
+    return (
+      <Box key={cle} {...boite}>
+        {contenu}
+      </Box>
+    )
+  }
+  return ancre(o, cle, boite, contenu, () => (
+    <Box flexDirection="column" width={largeur / PX_PAR_CARACTERE} rowGap={0.8}>
+      {fiche()}
+    </Box>
+  ))
 }
 
 export const SOUPLE = { flexGrow: 1, flexShrink: 1, width: 0 }
@@ -348,17 +374,14 @@ export const barreEtapes = (o: Outils, cle: string, segments: Segment[]) => {
   }
   return (
     <Box key={cle} flexDirection="row" columnGap={ecartDe(segments)}>
-      {segments.map((s, i) => (
-        <Box key={`${cle}-${i}`} flexDirection="row" flexGrow={1} width={0} minWidth={0} height={0.7} alignItems="center">
-          {segment(o, s, HAUTEUR_BARRE)}
-          <Box position="absolute" display="none" hover={{ display: 'flex' }}>
-            <Box flexDirection="column">
-              {dire(o, s.nom, { graisse: 'medium', lignes: 3 })}
-              {dire(o, MOT_SEGMENT[s.etat], { taille: 'caption', couleur: s.etat === 'a-faire' ? GRIS : COULEUR_SEGMENT[s.etat] })}
-            </Box>
+      {segments.map((s, i) =>
+        ancre(o, `${cle}-${i}`, { flexDirection: 'row', flexGrow: 1, width: 0, minWidth: 0, height: 0.7, alignItems: 'center' }, segment(o, s, HAUTEUR_BARRE), () => (
+          <Box flexDirection="column">
+            {dire(o, s.nom, { graisse: 'medium', lignes: 3 })}
+            {dire(o, MOT_SEGMENT[s.etat], { taille: 'caption', couleur: s.etat === 'a-faire' ? GRIS : COULEUR_SEGMENT[s.etat] })}
           </Box>
-        </Box>
-      ))}
+        )),
+      )}
     </Box>
   )
 }
@@ -426,7 +449,7 @@ export const ficheProjet = (o: Outils, c: Commandes, cle: string, d: Demande, p:
         {dire(o, p.nom, { taille: 'body', graisse: 'semibold', lignes: 2 })}
         {dire(o, etatEnMots(o, p), { couleur: COULEUR_ETAT[p.etat] })}
       </Box>
-      {(p.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(p.etapes!, estFini(p)), 6)}
+      {(p.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(p, estFini(p)), 6)}
       {p.note && dire(o, abreger(p.note, 240), { couleur: GRIS, lignes: 6 })}
       {gestesProjet(o, c, cle, d, p, undefined, (p.note ?? '').length <= 240)}
     </Box>
@@ -474,7 +497,7 @@ export const ficheDemande = (o: Outils, c: Commandes, d: Demande, projets: Proje
           { couleur: GRIS },
         )}
       </Box>
-      {(d.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(d.etapes!, estFinie(d)), 8)}
+      {(d.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(d, estFinie(d)), 8)}
       {projets.length > 0 && (
         <Box flexDirection="column">
           {dire(o, `${projets.length} ${projets.length > 1 ? 'sous-projets' : 'sous-projet'}: ${bilanProjets(projets)}`, { taille: 'caption', couleur: GRIS, lignes: 2 })}

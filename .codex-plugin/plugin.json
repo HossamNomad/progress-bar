@@ -1,6 +1,6 @@
 {
   "name": "progress-bar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A progress bar for every conversation: what is done, what is next, what waits for you.",
   "author": {
     "name": "progress-bar"

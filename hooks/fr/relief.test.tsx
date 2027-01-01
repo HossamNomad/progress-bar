@@ -5,7 +5,7 @@ import type { Demande, Projet } from '../../types'
 import { morceau } from './icones'
 import { etapes } from './monde'
 import type { Segment } from './regle'
-import { caseDe, comptesDe, etatDeJauge, largeurDesComptes, pctDeJauge, pointsALire, pointsTouches } from './relief'
+import { caseDe, comptesDe, etatDeJauge, hautDuPoint, largeurDesComptes, lignesDuPoint, pctDeJauge, pointsALire, pointsDuTravail, pointsTouches } from './relief'
 import type { Case } from './relief'
 
 const demande = (...noms: string[]): Demande => ({ id: 'a', titre: 'Le café', session: null, front: 'demos', statut: 'en cours', etapes: etapes(...noms) })
@@ -74,4 +74,22 @@ test('la matière d’une barre dit l’état sans la couleur', () => {
   const barres = [morceau('fait', 100, 60, 8), morceau('en-cours', 40, 60, 8), morceau('a-faire', 0, 60, 8)]
   const [plein, raye] = ['class="m"', 'fill="url(#r)"']
   expect(barres.map(x => [x.includes(plein), x.includes(raye)])).toEqual([[true, false], [true, true], [false, false]])
+})
+
+test('ce qui attend la personne se compte une seule fois, prêt ou en cours ; un blocage reste un blocage', () => {
+  const dits = (x: Segment[]) => comptesDe(x).map(c => `${c.n} ${c.mot}`)
+  const aToi = (x: Segment): Segment => ({ ...x, attend: true })
+  expect(dits([segment('a', 'fait', 100), aToi(segment('b', 'developpe', 100)), aToi(segment('c', 'en-cours', 40)), segment('d', 'a-faire')])).toEqual(['1 fait', '2 à toi', '1 à faire'])
+  expect([...dits([aToi(segment('a', 'bloque')), aToi(segment('b', 'en-cours', 40))])].sort()).toEqual(['1 bloqué', '1 à toi'])
+})
+
+test('une création prête qui attend la personne se compte « à toi », pas « prête »', () => {
+  const d = { ...demande(), projets: [projet('Carte du soir', { etat: 'developpe', attend: 'toi' }), projet('Affiche', { etat: 'developpe' })] }
+  expect(comptesDe(pointsDuTravail(d, d.projets)).map(c => `${c.n} ${c.mot}`)).toEqual(['1 à toi', '1 prêt'])
+})
+
+test('un nom trop long pour sa ligne en prend deux, jamais trois', () => {
+  const point = (nom: string): Case => ({ nom, etat: 'avenir', pct: 0 })
+  expect([point('Choisir les photos'), point('Choisir les photos de la terrasse et du comptoir'), point('Choisir les photos de la terrasse et du comptoir '.repeat(4))].map(x => lignesDuPoint(x, 200))).toEqual([1, 2, 2])
+  expect(hautDuPoint(2) > hautDuPoint(1)).toBe(true)
 })

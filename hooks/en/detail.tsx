@@ -6,7 +6,7 @@ import { ETATS } from './arbre-modele'
 import type { CommandesBandeau, EtatBandeau, Rangees } from './bandeau'
 import { AMBRE, GRIS, SANS_BORD, avecFiche, barreImpact, chiffreDe, cliquable, dire, enBoutons, enLignes, fixe, image, largeurUtile, souple } from './briques'
 import type { Outils } from './briques'
-import { cheminDe } from './chemin'
+import { cheminDe, direRang } from './chemin'
 import { SUR_PHOTO, carte } from './dessin'
 import { cleLivrable, decisionsDe, demandesDIci, enfantsDIci, livrablesDIci, origineDe, principalDe, propositionsDe } from './discussion'
 import type { Decision, Livrable, Proposition } from './discussion'
@@ -112,7 +112,7 @@ const ouEnEst = (e: EtatBandeau, livrables: Livrable[]): Ou | null => {
     pct: d ? pourcent(d) : total > 0 ? (100 * (chemin?.faites.length ?? 0)) / total : 0,
     ton: estFini ? 'bien' : d && estArretee(d) ? 'calme' : 'encours',
     etape: estFini ? 'Everything is done' : (chemin?.ici?.nom ?? d?.titre ?? 'In progress'),
-    rangDite: chemin?.ici && total > 1 ? `Step ${chemin.faites.length + 1} of ${total}` : total > 1 ? accorder(total, 'step', 'steps') : '',
+    rangDite: direRang(chemin, segments.length) || (total < 2 ? '' : chemin?.sur ? accorder(total, 'step', 'steps') : accorder(total, 'creation', 'creations')),
     segments,
   }
 }
@@ -218,7 +218,7 @@ const pointsAVoir = (e: EtatBandeau, livrables: Livrable[]): Point[] => {
   const etapes = d.etapes ?? []
   // Le même nom fait le lien ; sinon un mot en commun, avec une création qu'aucune autre étape ne nomme déjà. Sans lui, pas d'image.
   const libres = siens.filter(l => !etapes.some(x => estLeMeme(x.nom, l.projet.nom))).map(l => ({ l, touche: new Set(pointsTouches(d, { ...l.projet, etapes: [] }).map(x => x.nom)) }))
-  const tous = pointsDe(segmentsEtapes(etapes, estFinie(d)), siens.map(l => l.projet))
+  const tous = pointsDe(segmentsEtapes(d, estFinie(d)), siens.map(l => l.projet))
   const estCoche = tous.length > 0 && tous.every(s => s.etat === 'fait')
   return (estCoche ? pointsDuTravail(d, siens.map(l => l.projet)) : tous).map(s => ({
     ...caseDe(s),

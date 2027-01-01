@@ -1,7 +1,7 @@
 // Les briques du tableau de bord : du texte, des traits d'un cheveu, des vignettes. Une couleur n'y dit qu'une chose, un état.
 // Structure relevée sur Programa (carte de projet), Vercel (point d'état, mot, heure), Deel (arbre à coudes fins).
 import type { EtatProjet, Projet } from '../../types'
-import { GRIS, PISTE, SANS_BORD, avecFiche, bouton, cliquable, dire, enLignes, fixe, image, souple } from './briques'
+import { GRIS, PISTE, SANS_BORD, aplat, avecFiche, bouton, cliquable, dire, enLignes, fixe, image, souple } from './briques'
 import type { Outils } from './briques'
 import { icone } from './icones'
 import type { Icone, Ton } from './icones'
@@ -13,12 +13,12 @@ export const TEINTE: Record<Ton, string> = { bien: 'success', mal: 'error', toi:
 export const NEUTRE = { choisi: '#80808024', survol: '#80808014', filet: '#80808026', fond: '#8080800D' }
 // Trois forces d'une même teinte : le fond, le bord, et ce qui doit s'y détacher. Elles tiennent de jour comme de nuit.
 export const SURFACE: Record<Ton, { fond: string; bord: string; fort: string }> = {
-  bien: { fond: '#22A35A1C', bord: '#22A35A4D', fort: '#22A35A38' },
-  mal: { fond: '#E5484D1C', bord: '#E5484D52', fort: '#E5484D38' },
-  toi: { fond: '#F5A6232E', bord: '#F5A62370', fort: '#F5A62352' },
-  encours: { fond: '#3B82F61C', bord: '#3B82F64D', fort: '#3B82F638' },
-  autre: { fond: '#8B5CF61C', bord: '#8B5CF64D', fort: '#8B5CF638' },
-  calme: { fond: '#80808012', bord: '#8080802E', fort: '#80808029' },
+  bien: { fond: '#3FA87314', bord: '#3FA87338', fort: '#3FA8732B' },
+  mal: { fond: '#DB6B6E14', bord: '#DB6B6E3D', fort: '#DB6B6E2B' },
+  toi: { fond: '#E8AE541F', bord: '#E8AE5452', fort: '#E8AE543D' },
+  encours: { fond: '#5C92EC14', bord: '#5C92EC38', fort: '#5C92EC2B' },
+  autre: { fond: '#9678EC14', bord: '#9678EC38', fort: '#9678EC2B' },
+  calme: { fond: '#8080800F', bord: '#80808026', fort: '#80808021' },
 }
 
 export const enColonnes = (px: number) => px / PX_PAR_COLONNE
@@ -91,7 +91,7 @@ export const filet = (o: Outils) => {
 // --- Le texte : un titre, un corps, une légende ---
 
 export const titre = (o: Outils, texte: string, lignes = 2) => dire(o, texte, { taille: 'heading', graisse: 'semibold', lignes })
-export const corps = (o: Outils, texte: string, lignes = 1) => dire(o, texte, { lignes })
+export const corps = (o: Outils, texte: string, lignes = 1, ton: Ton | null = null) => dire(o, texte, { lignes, ...(ton ? { couleur: TEINTE[ton] } : {}) })
 export const fort = (o: Outils, texte: string, lignes = 1) => dire(o, texte, { graisse: 'medium', lignes })
 export const legende = (o: Outils, texte: string, ton: Ton = 'calme', lignes = 1) => dire(o, texte, { taille: 'caption', couleur: TEINTE[ton], lignes })
 
@@ -100,7 +100,7 @@ export const legende = (o: Outils, texte: string, ton: Ton = 'calme', lignes = 1
 // Un point plein dit un état atteint ou en cours ; creux, ce qui n'a pas commencé.
 export const point = (o: Outils, ton: Ton, estCreux = false) => {
   const { Box } = o.el
-  const teinte = TEINTE[ton]
+  const teinte = aplat(TEINTE[ton])
   return <Box borderStyle="round" borderColor={estCreux ? teinte : SANS_BORD} backgroundColor={estCreux ? SANS_BORD : teinte} padding={0} width={enColonnes(7)} height={enLignes(7)} flexShrink={0} />
 }
 
@@ -186,7 +186,7 @@ export const auBordDroit = (o: Outils, lien: JSX.Element) => {
 }
 
 // Une icône seule, dans un carré de 24.
-export const boutonIcone = (o: Outils, cle: string, label: string, nom: Icone, presser: () => unknown, choisie = false) => {
+export const boutonIcone = (o: Outils, cle: string, label: string, nom: Icone, presser: () => unknown, choisie = false, ton: Ton | null = null) => {
   const { Box } = o.el
   return zone(
     o,
@@ -194,7 +194,7 @@ export const boutonIcone = (o: Outils, cle: string, label: string, nom: Icone, p
     label,
     presser,
     <Box flexDirection="row" alignItems="center" justifyContent="center" width={enColonnes(24)} height={enLignes(22)}>
-      {image(o, icone(nom), label, 16, 16)}
+      {image(o, icone(nom, ton), label, 16, 16)}
     </Box>,
     { choisie },
   )

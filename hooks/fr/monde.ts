@@ -90,6 +90,7 @@ export type Cas = {
   cwd?: string
   messages?: { role: string; text: string }[] // ce qui s'est déjà dit ici
   modele?: string // ce que répond le petit modèle ; absent, il ne répond pas
+  programmes?: (mots: string[]) => string | null // ce qu'écrit un programme lancé ; rien, il échoue
 }
 
 // La barre s'ouvre sur « Retour » : les essais de la liste la demandent partout, comme on le ferait dans « Régler ».
@@ -104,6 +105,7 @@ export type Monde = {
   fiche: string // plugin.json, tel qu'il est installé
   pannes: Set<string> // les fichiers que le disque refuse de lire
   lances: string[] // les programmes lancés
+  releves: string[] // les relevés d'équipes, lancés en fond sans que personne ne clique
   copies: string[]
   ouverts: string[]
   appels: string[]
@@ -135,6 +137,7 @@ export function ouvrirMonde(on: Sur, cas: Cas = {}): Monde {
     fiche: fiche('1.0.0'),
     pannes: new Set(),
     lances: [],
+    releves: [],
     copies: [],
     ouverts: [],
     appels: [],
@@ -207,8 +210,10 @@ export function ouvrirMonde(on: Sur, cas: Cas = {}): Monde {
     return { value: undefined }
   })
   libre('process.run', (_, e) => {
-    monde.lances.push((e.argv as string[]).join(' '))
-    return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    const mots = e.argv as string[]
+    ;(mots.some(m => enBarres(m).endsWith('/equipe.mjs')) ? monde.releves : monde.lances).push(mots.join(' '))
+    const dit = cas.programmes?.(mots) ?? null
+    return { value: { exitCode: dit === null ? 1 : 0, stdout: dit ?? '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   libre('http.fetch', () => ({ value: { status: 500, ok: false, headers: {}, text: '' } }))
   libre('fs.stat', (_, e) => {
@@ -246,6 +251,8 @@ export type Dessin = {
   press: (cible: { key: string }) => Promise<unknown>
   input: (cible: { key: string; text: string }) => Promise<unknown>
   select: (cible: { key: string; value: string }) => Promise<unknown>
+  resize: (taille: { columns: number; rows: number; in: string }) => Promise<unknown>
+  advance: (ms: number) => Promise<unknown>
   unmount: () => Promise<unknown>
 }
 export type Monte = { dessin: Dessin; props: object; monde: Monde }

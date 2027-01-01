@@ -16,7 +16,7 @@ import { LETTRE, dansLaPlace, largeurDe, majuscule, motsQuiTiennent } from './le
 import { NEUTRE, TEINTE, corps, empile, enColonnes, enEcart, etatDit, feuille, fort, iconeDe, legende, ligneDite, point, rang, rangGestes, titre, trace, zone } from './lignes'
 import { lienDe, verbeBref, verbeOuvrir } from './phrases'
 import { etatDemande, projetIci, siens } from './projet'
-import { accorder, attendToi, compteDossier, depuis, direImpact, direPart, estArretee, estConversation, estFilm, estFinie, etapeCourante, nomCreation, parAvancee, partsImpact, pourcent, pourcentProjet } from './regle'
+import { accorder, attendToi, compteDossier, depuis, direImpact, direPart, estAToi, estArretee, estConversation, estFilm, estFinie, etapeCourante, nomCreation, parAvancee, partsImpact, pourcent, pourcentProjet } from './regle'
 import type { Impact, Segment } from './regle'
 import { SURFACE, anneauDe, barreRelief, caseDe, comptesDe, compteurs, direCochees, estLeMeme, etatDeJauge, jaugeRelief, largeurDesComptes, ligneACocher, pctDeJauge, pointsALire, pointsDuTravail, puceTon, tuileDe } from './relief'
 import type { Case } from './relief'
@@ -62,7 +62,7 @@ const HAUT_LISIBLE = 50 // en dessous, une pastille cacherait l'image
 const pastilleLien = (mot: string) => {
   const l = largeurTexte(mot, 11) + 33
   return (
-    `${boite(5, 5, l + 2, 23, 11.5, '#000', 0.3)}${boite(6, 6, l, 21, 10.5, '#FFFFFF')}${ecrire(16, 20.4, mot, { corps: 11, couleur: '#14161B', graisse: 600 })}` +
+    `${boite(5, 5, l + 2, 23, 11.5, '#000', 0.18)}${boite(6, 6, l, 21, 10.5, '#FFFFFF')}${ecrire(16, 20.4, mot, { corps: 11, couleur: '#14161B', graisse: 600 })}` +
     `<path d="M${l - 11} 20l6.5-6.5m-5 0h5v5" fill="none" stroke="#14161B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`
   )
 }
@@ -190,7 +190,7 @@ const BORD_LISTE = 4
 const auBout = (x: Case, l: Livrable | undefined): [Ton, string] | null => {
   if (x.etat === 'bloque') return ['mal', 'Blocked']
   if (x.etat === 'fait') return null
-  if (l && attendToi(l.projet)) return ['toi', 'Your turn']
+  if (x.attend || (l && attendToi(l.projet))) return ['toi', 'Your turn']
   if (x.etat === 'pret') return ['autre', 'Ready']
   return x.etat === 'ici' && x.pct > 0 ? ['encours', `${Math.round(x.pct)}%`] : null
 }
@@ -198,7 +198,7 @@ const auBout = (x: Case, l: Livrable | undefined): [Ton, string] | null => {
 const MOT_DE: Record<Case['etat'], [Ton, string]> = { fait: ['bien', 'Done'], pret: ['autre', 'Ready'], ici: ['encours', 'In progress'], bloque: ['mal', 'Blocked'], avenir: ['calme', 'To do'] }
 
 const fichePointAFaire = (o: Outils, c: CommandesBandeau, x: Case, i: number, d: Demande | null) => {
-  const [ton, mot] = MOT_DE[x.etat]
+  const [ton, mot]: [Ton, string] = x.attend ? ['toi', 'Your turn'] : MOT_DE[x.etat]
   return feuille(o, x.nom, '', [
     rang(o, [point(o, ton, x.etat === 'avenir'), legende(o, x.etat === 'ici' && x.pct > 0 ? `${mot}, ${Math.round(x.pct)}%` : mot, ton)], { ecart: 6 }),
     d && x.etat === 'avenir' && rangGestes(o, [bouton(o, `point-${i}-lancer`, 'Start', () => c.lancerEtape(d, x.nom), 'borde')]),
@@ -211,8 +211,8 @@ const ligneDuPoint = (o: Outils, c: CommandesBandeau, p: Points, x: Case, i: num
   const { Box } = o.el
   const l = p.livrables.find(y => estLeMeme(y.projet.nom, x.nom))
   const dit = auBout(x, l)
-  const estCourant = x === p.cases.find(y => y.etat === 'ici') // un seul point ressort en bleu : celui qui se fait
-  const fond = estCourant ? SURFACE.encours.fort : x.etat === 'bloque' ? SURFACE.mal.fond : SANS_BORD
+  const estCourant = x === p.cases.find(y => y.etat === 'ici') // un seul point ressort : celui qui se fait, en bleu, ou qui attend la personne, en ambre
+  const fond = estCourant ? SURFACE[x.attend ? 'toi' : 'encours'].fort : x.etat === 'bloque' ? SURFACE.mal.fond : SANS_BORD
   const contenu = (
     <Box key={`point-${i}-fond`} flexDirection="column" justifyContent="center" height={enLignes(LIGNE)} borderStyle="round" borderColor={SANS_BORD} backgroundColor={fond} padding={0} paddingX={enColonnes(5)} {...(l && fond === SANS_BORD ? { hover: { backgroundColor: NEUTRE.survol } } : {})}>
       {ligneACocher(o, x, dit && dire(o, dit[1], { taille: 'caption', graisse: 'medium', couleur: TEINTE[dit[0]] }), 'caption', largeur - 12 - (dit ? largeurDe(dit[1], LETTRE.point) + 8 : 0))}
@@ -294,7 +294,7 @@ const tete = (o: Outils, t: Tete, segments: Segment[], fiche: () => JSX.Element)
       o,
       [
         anneauDe(o, t.pct, t.ton, cote),
-        souple(o, empile(o, [titre(o, dansLaPlace(t.titre, place, 15), 1), rang(o, [devant && fixe(o, legende(o, devant, t.estFini ? 'bien' : 'calme')), t.moment && souple(o, dire(o, dansLaPlace(t.moment, placeDuMoment, LETTRE.point), { taille: 'caption', graisse: 'medium', couleur: TEINTE.encours }))], { ecart: 5, hauteur: 17 })], avecMots ? 2 : 0)),
+        souple(o, empile(o, [titre(o, dansLaPlace(t.titre, place, 15), 1), rang(o, [devant && fixe(o, legende(o, devant, t.estFini ? 'bien' : 'calme')), t.moment && souple(o, dire(o, dansLaPlace(t.moment, placeDuMoment, LETTRE.point), { taille: 'caption', graisse: 'medium', couleur: TEINTE[segments.some(estAToi) ? 'toi' : 'encours'] }))], { ecart: 5, hauteur: 17 })], avecMots ? 2 : 0)),
         comptes.length > 0 && compteurs(o, comptes, avecMots),
       ],
       { ecart: 12, hauteur: cote },
@@ -463,7 +463,7 @@ const ici = (o: Outils, e: EtatBandeau, c: CommandesBandeau): Rangees => {
   const estFini = d ? estFinie(d) : plan !== null && !plan.courante && plan.faites === plan.etapes.length
   const courante = segments.find(s => s.etat === 'en-cours')?.nom ?? segments.find(s => s.etat === 'bloque')?.nom ?? ''
   const moment = !d || estFini || estArretee(d) ? '' : ((e.travaille ? plan?.courante : undefined) ?? courante) // sans demande, il est déjà le titre
-  const compte = [e.vue.estSuivie && 'Tracked elsewhere', d && estArretee(d) ? 'Stopped' : '', segments.length > 0 ? (d && !d.etapes?.length ? `${accorder(faites, 'creation', 'creations')} of ${segments.length}` : direCochees(segments, d?.etapes?.length || plan?.etapes.length || 0)) : estFini && 'Everything is done'].filter(Boolean).join(' · ')
+  const compte = [e.vue.estSuivie && 'Tracked elsewhere', d && estArretee(d) ? 'Stopped' : '', segments.length > 0 ? (d && !d.etapes?.length ? `${accorder(faites, 'creation', 'creations')} of ${segments.length}` : direCochees(segments)) : estFini && 'Everything is done'].filter(Boolean).join(' · ')
   const dite: Tete = {
     titre: d ? nomNet(d.titre) : (plan?.courante ?? (estFini ? 'Everything is done' : nomNet(e.vue.titre))),
     pct: d ? pourcent(d) : plan ? (100 * plan.faites) / plan.etapes.length : 0,
@@ -571,6 +571,16 @@ const duProjet = (o: Outils, e: EtatBandeau, c: CommandesBandeau): Rangees => {
       { key: 'liste-ici', width: enColonnes(px) },
     ),
   ]
+}
+
+// Au moins une ligne à lire : une étape, une création ; dans le projet, une demande ouverte.
+export const aDesLignes = (e: EtatBandeau, estProjet: boolean) => {
+  const { tete: d, plan, ouvertes, estDossierConnu } = e.vue
+  const { blocs, portee } = e.reglages
+  if (estProjet) return ouvertes.length > 0 && (estDossierConnu || portee === 'tous')
+  if (!d && !plan) return false
+  const siens = livrablesDIci(e).filter(l => l.demande.id === d?.id).map(l => l.projet)
+  return (blocs.etapes && pointsDuTravail(d, siens, plan).length > 0) || (blocs.images && siens.length > 0)
 }
 
 export const liste = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean): Rangees => (estProjet ? duProjet(o, e, c) : ici(o, e, c))

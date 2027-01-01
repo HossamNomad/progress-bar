@@ -2,8 +2,8 @@
 import type { Demande, Projet } from '../../types'
 import type { CommandesBandeau } from './bandeau'
 import { abreger, citer, estOuiNon, gesteDe, repondre, reponse } from './phrases'
-import { attendToi } from './regle'
-import { alternativesDe } from './retours'
+import { ARRETEE_SEULE, attendToi } from './regle'
+import { REPRENDRE, alternativesDe } from './retours'
 
 export type Sorte = 'oui' | 'non' | 'autre' | { choix: string }
 export type GesteDit = { cle: string; mot: string; faire: () => unknown; style?: 'plein' | 'borde' }
@@ -15,9 +15,13 @@ const lettre = (i: number) => String.fromCharCode(65 + i)
 
 type Voie = { cle: string; mot: string; sorte: Sorte }
 const LIBRE: Voie = { cle: 'repondre', mot: 'Answer', sorte: 'autre' }
+// Une conversation arrêtée toute seule n'attend pas de réponse : elle attend qu'on la relance.
+const RELANCE: Voie = { cle: 'repondre', mot: 'Resume', sorte: 'autre' }
+const estArretSeul = (question: string) => question.startsWith(ARRETEE_SEULE)
 
 // Oui et non ; les voies par leur nom quand il tient en entier, par leur lettre là où leur liste se lit à côté. Rien à deviner : de quoi écrire.
 export const reponsesA = (question: string, options: string[] = alternativesDe(question), avecListe = false): Voie[] => {
+  if (estArretSeul(question)) return [RELANCE]
   if (options.length === 0 && estOuiNon(question)) return [{ cle: 'oui', mot: 'Yes', sorte: 'oui' }, { cle: 'non', mot: 'No', sorte: 'non' }]
   if (options.length < 2 || options.length > VOIES_MAX) return [LIBRE]
   const noms = options.map(x => x.trim())
@@ -27,11 +31,11 @@ export const reponsesA = (question: string, options: string[] = alternativesDe(q
 }
 
 export const direSorte = (question: string, sorte: Sorte) =>
-  sorte === 'autre' ? repondre(question) : typeof sorte === 'object' ? `I choose ${citer(sorte.choix)}. I am answering: ${citer(abreger(question, 320))}` : reponse(question, sorte === 'oui')
+  estArretSeul(question) ? REPRENDRE.texte : sorte === 'autre' ? repondre(question) : typeof sorte === 'object' ? `I choose ${citer(sorte.choix)}. I am answering: ${citer(abreger(question, 320))}` : reponse(question, sorte === 'oui')
 
 // Aucune réponse toute faite sous une question qui n'est pas lue en entier. Entre deux voies, aucun bouton ne se met en avant.
 export const gestesDeReponse = (cle: string, question: string, estLue: boolean, faire: (s: Sorte) => unknown, options?: string[], avecListe = false): GesteDit[] =>
-  (estLue ? reponsesA(question, options, avecListe) : [LIBRE]).map(({ cle: laquelle, mot, sorte }) => ({
+  (estLue || estArretSeul(question) ? reponsesA(question, options, avecListe) : [LIBRE]).map(({ cle: laquelle, mot, sorte }) => ({
     cle: `${cle}-${laquelle}`,
     mot,
     faire: () => faire(sorte),

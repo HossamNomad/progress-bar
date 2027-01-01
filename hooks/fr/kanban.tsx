@@ -13,10 +13,10 @@ import { direDecision, ficheLivrable, grise } from './fiches'
 import { COTE_PASTILLE, TON_DU_SEGMENT, pastilleEtape, vignette } from './icones'
 import type { EtatEtape, Icone, Ton } from './icones'
 import { LETTRE, dansLaPlace, largeurDe, lignesPour, phraseEnLignes, seLitEn } from './lettres'
-import { TEINTE, empile, enColonnes, enEcart, etatDit, feuille, iconeDe, legende, point, rang, rangGestes, trace, zone } from './lignes'
+import { MOTS_ETAT, TEINTE, empile, enColonnes, enEcart, feuille, iconeDe, legende, point, rang, rangGestes, trace, zone } from './lignes'
 import { attendu } from './phrases'
 import { etatDemande, projetIci, siens } from './projet'
-import { SEPT_JOURS, accorder, attendToi, depuis, estConversation, estFilm, estFinie, parAvancee, pourcent, pourcentProjet, segmentsEtapes } from './regle'
+import { SEPT_JOURS, accorder, attendToi, depuis, estAToi, estConversation, estFilm, estFinie, parAvancee, pourcent, pourcentProjet, segmentsEtapes } from './regle'
 import type { EtatSegment, Segment } from './regle'
 import { gesteSur } from './reponses'
 import { SURFACE, barreRelief, caseDe, direCochees, estLeMeme, etatDeJauge, jaugeRelief, ligneACocher, pointsALire, pointsDuTravail, pointsTouches, puceTon, tuileDe } from './relief'
@@ -74,7 +74,8 @@ const carteLivrable = (o: Outils, c: CommandesBandeau, l: Livrable, avecImages: 
     estFilm: estFilm(p),
     segment: etatDeJauge(p),
     pct,
-    mot: etat === 'pret' || etat === 'fait' ? etatDit(p).mot : enPourcent(pct),
+    // « 67 % » à côté de « 3/3 » se contredirait : une création prête le dit, même quand elle attend la personne.
+    mot: etat === 'fait' || p.etat === 'developpe' ? MOTS_ETAT[p.etat] : enPourcent(pct),
     points: depassees && p.note ? [] : touches,
     note: p.note ?? '',
     question,
@@ -88,10 +89,12 @@ const carteLivrable = (o: Outils, c: CommandesBandeau, l: Livrable, avecImages: 
 const SEGMENTS: Record<EtatSegment, Etat> = { fait: 'fait', 'en-cours': 'en-cours', 'a-faire': 'a-faire', developpe: 'pret', bloque: 'bloque' }
 const MOTS: Record<Etat, string> = { 'a-faire': 'À faire', 'en-cours': 'En cours', toi: 'À toi', bloque: 'Bloqué', pret: 'Prêt', fait: 'Fait' }
 
-// Une étape ne se clique pas : elle se lance, par un bouton qui le dit.
+const colonneDe = (s: Segment): Etat => (estAToi(s) ? 'toi' : SEGMENTS[s.etat])
+
+// Une étape ne se clique pas : elle se lance, par un bouton qui le dit. Celle qui attend la personne se répond.
 const carteEtape = (o: Outils, s: Segment, i: number, n: number, lancer: (() => unknown) | null): Carte => ({
   cle: `etape-${i}`,
-  etat: SEGMENTS[s.etat],
+  etat: colonneDe(s),
   nom: s.nom,
   apercu: null,
   icone: null,
@@ -103,12 +106,12 @@ const carteEtape = (o: Outils, s: Segment, i: number, n: number, lancer: (() => 
   note: s.etat === 'en-cours' ? `Étape ${i + 1} sur ${n}` : '',
   question: '',
   estIci: false,
-  gestes: () => (lancer && s.etat === 'en-cours' ? [{ cle: 'lancer', mot: 'Continuer', faire: lancer, style: 'borde' }] : []),
+  gestes: () => (lancer && s.etat === 'en-cours' ? [{ cle: 'lancer', mot: estAToi(s) ? 'Répondre' : 'Continuer', faire: lancer, style: estAToi(s) ? 'plein' : 'borde' }] : []),
   faire: null,
   fiche: () =>
-    feuille(o, s.nom, [`Étape ${i + 1} sur ${n}`, MOTS[SEGMENTS[s.etat]]].join(' · '), [
+    feuille(o, s.nom, [`Étape ${i + 1} sur ${n}`, MOTS[colonneDe(s)]].join(' · '), [
       s.etat === 'en-cours' && s.part > 0 && jaugeRelief(o, s.part, s.etat, LARGEUR_FICHE, 8),
-      lancer && s.etat !== 'fait' && rangGestes(o, [bouton(o, `kanban-lancer-${i}`, 'Lancer cette étape', lancer, 'borde')]),
+      lancer && s.etat !== 'fait' && rangGestes(o, [bouton(o, `kanban-lancer-${i}`, estAToi(s) ? 'Répondre' : 'Lancer cette étape', lancer, 'borde')]),
     ]),
 })
 
@@ -125,7 +128,7 @@ const cartesQuestions = (o: Outils, e: EtatBandeau, c: CommandesBandeau): Carte[
 type Bord = { texte: string; segments: Segment[] }
 type Rangement = { cartes: Carte[]; toujours: Etat[]; bord: Bord }
 
-const enSegment = (k: Carte): Segment => ({ nom: k.nom, etat: k.segment, part: k.pct })
+const enSegment = (k: Carte): Segment => ({ nom: k.nom, etat: k.segment, part: k.pct, ...(k.etat === 'toi' ? { attend: true as const } : {}) })
 const moyenne = (cartes: Carte[]) => cartes.reduce((t, k) => t + k.pct, 0) / Math.max(1, cartes.length)
 const TROIS: Etat[] = ['a-faire', 'en-cours', 'fait']
 
@@ -136,20 +139,20 @@ const rangerIci = (o: Outils, e: EtatBandeau, c: CommandesBandeau): Rangement | 
   const creations = livrables.map(l => carteLivrable(o, c, l, e.reglages.blocs.images))
   const comptees = { texte: `${accorder(creations.length, 'création', 'créations')} · ${enPourcent(d ? pourcent(d) : moyenne(creations))}`, segments: creations.map(enSegment) }
   if (creations.length > 1 && new Set(creations.map(k => k.etat)).size > 1) return { cartes: [...questions, ...creations], toujours: [], bord: comptees }
-  const etapes: Segment[] = d ? segmentsEtapes(d.etapes ?? [], estFinie(d)) : (plan?.etapes ?? []).map(x => ({ nom: x.nom, etat: x.etat, part: x.etat === 'fait' ? 100 : 0 }))
+  const etapes: Segment[] = d ? segmentsEtapes(d, estFinie(d)) : (plan?.etapes ?? []).map(x => ({ nom: x.nom, etat: x.etat, part: x.etat === 'fait' ? 100 : 0 }))
   if (etapes.length > 0) {
     // Le même nom des deux côtés, à la lettre près : c'est la seule façon d'être sûr qu'une étape parle de cette création.
     const touchees = new Set<Carte>()
     const siennes = etapes.map((s, i) => {
       const creation = creations.find(k => estLeMeme(k.nom, s.nom))
       if (creation) touchees.add(creation)
-      const lancer = d && !estSuivie && !e.travaille ? () => c.lancerEtape(d, s.nom) : null
+      const lancer = d && !estSuivie && !e.travaille ? () => (estAToi(s) ? c.gesteDemande(d) : c.lancerEtape(d, s.nom)) : null
       return creation ?? carteEtape(o, s, i, etapes.length, lancer)
     })
     // Les mêmes points que dans les autres vues : une création du même nom, ou qui reste à faire, y compte pareil.
     const segments = pointsDuTravail(d, livrables.filter(l => l.demande.id === d?.id).map(l => l.projet), plan)
-    const texte = [direCochees(segments, etapes.length), d && enPourcent(pourcent(d))].filter(Boolean).join(' · ')
-    return { cartes: [...questions, ...creations.filter(k => !touchees.has(k)), ...new Set(siennes)], toujours: TROIS, bord: { texte, segments } }
+    const texte = [direCochees(segments), d && enPourcent(pourcent(d))].filter(Boolean).join(' · ')
+    return { cartes: [...questions, ...creations.filter(k => !touchees.has(k)), ...new Set(siennes)], toujours: etapes.some(estAToi) ? ['a-faire', 'fait'] : TROIS, bord: { texte, segments } }
   }
   if (creations.length > 0) return { cartes: [...questions, ...creations], toujours: TROIS, bord: comptees }
   return questions.length > 0 ? { cartes: questions, toujours: TROIS, bord: { texte: '', segments: [] } } : null
@@ -202,6 +205,16 @@ const rangerProjet = (o: Outils, e: EtatBandeau, c: CommandesBandeau): Rangement
   const cartes = [...e.vue.ouvertes, ...finies.filter(d => !e.vue.ouvertes.some(x => x.id === d.id))].map(d => carteDemande(o, e, c, d))
   if (cartes.length === 0) return null
   return { cartes, toujours: TROIS, bord: { texte: `${accorder(cartes.length, 'demande', 'demandes')} · ${enPourcent(moyenne(cartes))}`, segments: cartes.map(enSegment) } }
+}
+
+const ranger = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean) => (estProjet ? rangerProjet(o, e, c) : rangerIci(o, e, c))
+
+// Des colonnes ne servent que si les choses en sont à des points différents : toutes au même, une seule colonne redirait la liste.
+// Celle que la personne a sous les yeux reste, tant qu'il y a une carte à y lire.
+export const aRanger = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean) => {
+  if (estProjet && !e.vue.estDossierConnu && e.reglages.portee !== 'tous') return false
+  const etats = (ranger(o, e, c, estProjet)?.cartes ?? []).filter(k => k.cle !== 'question').map(k => k.etat)
+  return etats.length > 0 && (e.montree === 'kanban' || new Set(etats).size > 1)
 }
 
 // --- De la gauche vers la droite, dans le sens du travail ; quatre colonnes au plus ---
@@ -281,7 +294,7 @@ const corpsDe = (k: Carte, place: number, points: number, avecNote: boolean): Co
 const aJauge = (k: Carte) => !k.question && !(k.etat === 'a-faire' && k.points.length === 0)
 const seCouvre = (k: Carte) => k.icone !== null
 // Une étape faite ou à venir n'a que son nom : une ligne lui suffit.
-const estPleine = (k: Carte) => seCouvre(k) || k.question !== '' || k.points.length > 0 || k.etat === 'en-cours'
+const estPleine = (k: Carte) => seCouvre(k) || k.question !== '' || k.points.length > 0 || k.etat === 'en-cours' || k.etat === 'toi'
 
 const aDesGestes = (k: Carte) => k.gestes(false).length > 0
 const hauteurSans = (k: Carte, x: Corps) => {
@@ -316,18 +329,18 @@ const jaugeDe = (o: Outils, k: Carte, place: number) => {
   // « 3/3 » à côté de « 33 % » se contredirait : la jauge parle seule.
   const seDement = faits === k.points.length && k.pct < 100 && (k.segment === 'en-cours' || k.segment === 'bloque')
   const compte = k.points.length > 0 && !seDement ? `${faits}/${k.points.length}` : ''
-  const ton = TON_DU_SEGMENT[k.segment]
+  const ton: Ton = k.etat === 'toi' ? 'toi' : TON_DU_SEGMENT[k.segment]
   const l = Math.floor(place - (compte ? largeurDe(compte, LETTRE.point) + 10 : 0) - (k.mot ? largeurDe(k.mot, LETTRE.point) + 12 : 0))
   return (
     <Box flexDirection="row" alignItems="center" justifyContent="space-between" height={enLignes(PETIT)}>
       {compte && fixe(o, legende(o, compte))}
-      {jaugeRelief(o, k.pct, k.segment, Math.max(20, l))}
+      {jaugeRelief(o, k.pct, k.segment, Math.max(20, l), 6, ton)}
       {k.mot && fixe(o, dire(o, k.mot, { taille: 'caption', graisse: 'medium', couleur: TEINTE[ton] }))}
     </Box>
   )
 }
 
-const etiquette = (k: Carte) => [k.nom, k.estIci ? 'ici' : '', MOTS[k.etat], k.question === '' && k.pct > 0 && k.pct < 100 ? enPourcent(k.pct) : ''].filter(Boolean).join(', ')
+const etiquette = (k: Carte) => [k.nom, k.estIci ? 'ici' : '', MOTS[k.etat], k.question === '' && k.pct > 0 && k.pct < 100 ? k.mot : ''].filter(Boolean).join(', ')
 
 const grandeCarte = (o: Outils, k: Carte, { cle, largeur, photo, couverture: hImage, corps: x, estMelee, estPremiere }: Pose) => {
   const { Box } = o.el
@@ -335,8 +348,8 @@ const grandeCarte = (o: Outils, k: Carte, { cle, largeur, photo, couverture: hIm
   const place = l - 2 * MARGE_CARTE
   const large = place - (estMelee ? 13 : 0) - largeurADroite(k)
   // Le nom entier vaut mieux qu'un pourcentage : à l'étroit, c'est lui qui reste.
-  const avecPct = largeurADroite(k) === 0 && k.question !== '' && k.pct > 0 && largeurDe(k.nom, LETTRE.nom) <= large - 36
-  const aDroite = k.estIci ? puceTon(o, 'autre', 'Ici') : attendEtBloque(k) ? puceTon(o, 'mal', 'Bloqué') : avecPct ? legende(o, enPourcent(k.pct)) : null
+  const avecMot = largeurADroite(k) === 0 && k.question !== '' && k.mot !== '' && largeurDe(k.nom, LETTRE.nom) <= large - largeurDe(k.mot, LETTRE.point) - 12
+  const aDroite = k.estIci ? puceTon(o, 'autre', 'Ici') : attendEtBloque(k) ? puceTon(o, 'mal', 'Bloqué') : avecMot ? legende(o, k.mot) : null
   const gestes = k.gestes(k.question !== '' && seLitEn(k.question, x.lignesDeQuestion, place, LETTRE.point))
   const courant = x.suiteDuPoint > 0 ? courantDe(k, x.points) : undefined
   const dedans = (
@@ -358,7 +371,7 @@ const grandeCarte = (o: Outils, k: Carte, { cle, largeur, photo, couverture: hIm
   const estPressee = k.question !== '' || k.etat === 'bloque'
   // Un seul bouton noir dans la vue : celui de la première carte qui attend.
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor={k.question !== '' ? '#F5A623' : estPressee ? SURFACE.mal.bord : BORD_CARTE} backgroundColor={PAPIER} hover={k.faire ? { borderColor: '#808080A0' } : {}} padding={0} overflow="hidden">
+    <Box flexDirection="column" borderStyle="round" borderColor={k.question !== '' ? '#E3AC5EC0' : estPressee ? SURFACE.mal.bord : BORD_CARTE} backgroundColor={PAPIER} hover={k.faire ? { borderColor: '#808080A0' } : {}} padding={0} overflow="hidden">
       {k.faire ? cliquable(o, cle, etiquette(k), k.faire, dedans) : dedans}
       {gestes.length > 0 && rangGestes(o, enBoutons(o, gestes.map(g => ({ ...g, style: !estPremiere && g.style === 'plein' ? ('borde' as const) : g.style, cle: `${cle}-${g.cle}` }))), 4, { paddingX: enColonnes(MARGE_CARTE), paddingTop: enEcart(6), paddingBottom: enEcart(8) })}
     </Box>
@@ -524,7 +537,7 @@ const enPaires = <T,>(liste: T[]) => liste.flatMap((_, i) => (i % 2 === 0 ? [lis
 
 export const kanban = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean): Rangees => {
   if (estProjet && !e.vue.estDossierConnu && e.reglages.portee !== 'tous') return projetIci(o, e, c) // il demande d'abord de quel projet il s'agit
-  const rangement = estProjet ? rangerProjet(o, e, c) : rangerIci(o, e, c)
+  const rangement = ranger(o, e, c, estProjet)
   if (!rangement) return [grise(o, estProjet ? 'Rien en cours dans ce projet' : 'Rien encore : étapes et créations se rangeront ici')]
   const { cartes, toujours, bord } = rangement
   const etroit = estEtroit(o)

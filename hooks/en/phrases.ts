@@ -1,6 +1,6 @@
 // Ce qu'un bouton écrit dans le champ de la personne. Il relit, il complète, il envoie : rien ne part tout seul.
 import type { Demande, EtatProjet, Idee, Projet } from '../../types'
-import { adresseOuvrable, attendToi, dossierDuProjet, estArretee, estFini, estFinie, etapeCourante, gardes, nomDossier, pagePubliee } from './regle'
+import { adresseOuvrable, attendToi, dossierDuProjet, estArretee, estFini, estFinie, estOuverte, etapeCourante, gardes, nomDossier, pagePubliee } from './regle'
 
 // La place du curseur dans un texte à compléter.
 export const CURSEUR = '▮'
@@ -124,7 +124,7 @@ export const seValide = (p: Projet) => p.etat === 'developpe' && !attendToi(p)
 export const estPressant = (p: Projet) => p.etat === 'bloque' || attendToi(p)
 
 // Sur une demande entière : la phrase prête, sinon on reprend là où elle s'est arrêtée.
-export const gesteDemande = (d: Demande): Geste => {
+export const repriseDe = (d: Demande): Geste => {
   if (d.suite) return { verbe: attendToi(d) ? 'Answer' : 'Resume', texte: d.suite }
   if (estFinie(d)) return { verbe: 'Edit', texte: `About ${citer(d.titre)}: ${CURSEUR}` }
   if (estArretee(d)) return { verbe: 'Restart', texte: `I want to restart ${citer(d.titre)}, which was stopped. What changes: ${CURSEUR}` }
@@ -133,6 +133,14 @@ export const gesteDemande = (d: Demande): Geste => {
     verbe: 'Resume',
     texte: `Resume ${citer(d.titre)}${etape ? `, at the step ${citer(etape)}` : ''}. Tell me in three lines where it stands and what blocks, then move on the next step. Send, publish and pay for nothing without my OK.`,
   }
+}
+
+// Ce qu'elle attend de la personne passe d'abord : une réponse à écrire, pas un travail à relancer.
+export const gesteDemande = (d: Demande): Geste => {
+  if (d.suite || !estOuverte(d) || !attendToi(d)) return repriseDe(d)
+  const etape = etapeCourante(d)
+  const estDit = attendToi({ ...(d.attend ? { attend: d.attend } : {}), ...(d.note ? { note: d.note } : {}) })
+  return { verbe: 'Answer', texte: `About ${citer(d.titre)}${etape ? `, step ${citer(etape)}` : ''}.${noter(d.note, estDit ? 'You were waiting for' : 'You had noted', ENTIERE)} My answer: ${CURSEUR}` }
 }
 
 // Une étape à venir, choisie sur la route.

@@ -5,7 +5,8 @@ import { debloqueesPar, estFini, estFinie, etapeCourante, gardes, pourcent, pour
 import type { Vue } from './regle'
 
 export type Station = { nom: string; pct: number }
-export type Chemin = { faites: Station[]; ici: Station | null; avenir: Station[] }
+// `rang` sur `sur` : la place de l'étape du moment dans sa liste d'origine. Zéro quand ce qui vient n'est pas une étape mais une création.
+export type Chemin = { faites: Station[]; ici: Station | null; avenir: Station[]; rang: number; sur: number }
 
 const nue = ({ nom, pct }: Station): Station => ({ nom, pct })
 
@@ -22,8 +23,18 @@ export const cheminDe = ({ tete: d, projets, plan }: Pick<Vue, 'tete' | 'projets
   if (toutes.length === 0) return null
   const reste = fini ? [] : toutes.filter(e => !e.fait)
   const ici = reste.find(e => e.enCours) ?? reste[0] ?? null
-  return { faites: toutes.filter(e => fini || e.fait).map(nue), ici: ici && nue(ici), avenir: reste.filter(e => e !== ici).map(nue) }
+  return {
+    faites: toutes.filter(e => fini || e.fait).map(nue),
+    ici: ici && nue(ici),
+    avenir: reste.filter(e => e !== ici).map(nue),
+    rang: ici ? etapes.indexOf(ici) + 1 : 0,
+    sur: etapes.length,
+  }
 }
+
+/** « Étape 7 sur 8 » : les mêmes mots dans toutes les vues, même quand les étapes n'ont pas été faites dans l'ordre.
+    `morceaux` : ceux de la barre au-dessus. Une création bloquée s'y ajoute sans qu'une étape la nomme ; le total est alors le sien. */
+export const direRang = (c: Chemin | null, morceaux = 0) => (c && c.rang > 0 && c.sur > 1 ? `Step ${c.rang} of ${Math.max(c.sur, morceaux)}` : '')
 
 // --- La route : une ligne qui monte vers le but ---
 

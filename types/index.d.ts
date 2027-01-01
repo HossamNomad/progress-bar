@@ -164,6 +164,46 @@ export type Commun = {
 // Une conversation de l'application, et celle d'où elle est née (familles.json).
 export type Rameau = { app: string; titre: string; parent: string | null; rapport: string; vu: number; estArchivee: boolean }
 
+// --- Les agents qu'une discussion a lancés, relevés par equipe.mjs ---
+
+export type EtatAgent = 'encours' | 'fini' | 'echec' | 'arrete'
+export type ActionDite = { quand: number; texte: string; fois?: number }
+export type VueDAgent = { png: string; nom: string; fichier: string | null; quand: number | null }
+export type AgentVu = {
+  id: string
+  nom: string
+  genre: string | null
+  phase: string | null
+  parent: string | null
+  etat: EtatAgent
+  debut: number
+  fin: number | null
+  touche: number // la dernière fois qu'il a écrit
+  mission: string | null
+  actions: number
+  dernieres: ActionDite[] // la plus récente en dernier
+  obtenu: string | null
+  note: string | null
+  raison: string | null // pourquoi il s'est arrêté ou a échoué, en trois mots
+  fichiers: string[]
+  vues: VueDAgent[]
+  modele: string | null
+  jetons: number | null
+  complet: boolean // faux : son journal n'a pas encore été lu jusqu'au bout
+}
+export type PhaseVue = { nom: string; detail: string | null }
+export type Equipe = {
+  id: string
+  genre: 'envoi' | 'etapes'
+  titre: string | null
+  phases: PhaseVue[]
+  etat: 'encours' | 'fini' | 'partiel' | 'arrete'
+  debut: number
+  fin: number | null
+  agents: AgentVu[]
+}
+export type Equipes = { maj: number; dossiers: Record<string, string>; suite: boolean; plusAnciennes: number; equipes: Equipe[] }
+
 // --- Ce que la personne règle dans la barre ---
 
 // Ce dont elle parle : cette conversation, elle et son projet, ou tous ses projets.
@@ -174,9 +214,10 @@ export type Niveau = 'ligne' | 'essentiel' | 'tout' | 'detail'
 
 export type Bloc = 'etapes' | 'images' | 'impact' | 'demandes' | 'atoi'
 
-// Comment elle le montre : le tableau, une liste à cocher, des colonnes par état, les créations en grand, les discussions liées.
+// Comment elle le montre : le tableau, une liste à cocher, des colonnes par état, les créations en grand, les discussions liées,
+// les agents lancés.
 // « parcours » est une ancienne vue, qui se lit comme le tableau.
-export type Disposition = 'retour' | 'parcours' | 'carte' | 'galerie' | 'liste' | 'kanban'
+export type Disposition = 'retour' | 'parcours' | 'carte' | 'galerie' | 'liste' | 'kanban' | 'equipe'
 
 // Le haut de la barre laisse voir la conversation qui passe derrière, ou non.
 export type Fond = 'transparent' | 'plein'

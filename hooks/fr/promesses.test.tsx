@@ -148,11 +148,12 @@ const COCHEES = () => avec([creation('Plans de nuit', 'en-cours', { note: 'Deux 
 for (const colonnes of LARGEURS)
   essai(`${colonnes} colonnes : toutes les étapes cochées, ce qui reste à créer se compte encore`, async ($, on) => {
     const monte = await monterBarre($, ouvrirMonde(on, { registre: COCHEES() }), colonnes)
-    const attendu: Record<string, string> = { retour: colonnes === 88 ? 'Étape 4 sur 5' : '3 sur 5', liste: '3 étapes sur 5', kanban: '3 étapes sur 5 · 73 %' }
+    // En large, le tableau compte par état : trois faits et deux en cours, donc toujours cinq.
+    const attendu: Record<string, string[]> = { retour: colonnes === 88 ? ['3 faits', '2 en cours'] : ['3 sur 5'], liste: ['3 étapes sur 5'], kanban: ['3 étapes sur 5 · 73 %'] }
     for (const vue of Object.keys(attendu)) {
       await appuyer(monte, `vue-${vue}`)
       const textes = await aLEcran(monte)
-      expect([vue, textes.some(x => x.startsWith(attendu[vue]!))]).toEqual([vue, true])
+      expect([vue, ...attendu[vue]!.filter(dit => !textes.some(x => x.startsWith(dit)))]).toEqual([vue])
       expect([vue, ...textes.filter(x => /(?:^|\s)3(?:\/| étapes sur | sur )3(?:\s|$)|Tout est fait/.test(x))]).toEqual([vue])
     }
   })
@@ -212,7 +213,11 @@ essai('agrandir ou réduire le projet laisse dans le projet, à chaque vue', asy
   const monte = await monterBarre($, ouvrirMonde(on))
   const estLeProjet = async () => (await aLEcran(monte)).some(x => /Vitrine ardoise|Vitrine du couvreur/.test(x))
   await appuyer(monte, 'onglet-dossier')
+  const vues: string[] = []
   for (const vue of VUES) {
+    // Le Kanban n'est pas offert ici : dans ce projet, toutes les demandes en sont au même point.
+    if (!(await existe(monte, `vue-${vue}`))) continue
+    vues.push(vue)
     await appuyer(monte, `vue-${vue}`)
     const suivi = [await estLeProjet()]
     for (const cle of ['plus', 'moins']) {
@@ -221,6 +226,7 @@ essai('agrandir ou réduire le projet laisse dans le projet, à chaque vue', asy
     }
     expect([vue, ...suivi]).toEqual([vue, true, true, true])
   }
+  expect(vues).toEqual(['retour', 'liste', 'galerie', 'carte'])
 })
 
 essai('une fiche ouverte se referme d’abord ; la barre ne se réduit qu’au clic suivant', async ($, on) => {

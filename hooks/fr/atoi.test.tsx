@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { largeurDe, lignesDe, lireMission, nomCourt, tenir } from './atoi'
 import { REGLES } from './missions'
 import type { MissionVue } from './missions'
-import { BASE, MAINTENANT, SESSIONS, app, appuyer, essai, existe, ilYA, intrus, lu, monterBarre, ouvrirMonde, registre, vu } from './monde'
+import { BASE, MAINTENANT, SESSIONS, aLEcran, app, appuyer, essai, existe, ilYA, intrus, lu, monterBarre, ouvrirMonde, registre, vu } from './monde'
 import type { Cas, Monde, Monte, Moteur, Sur } from './monde'
 import { direEcheance } from './regle'
 
@@ -341,12 +341,17 @@ const ecrases = (n: Noeud) => tous(n).filter(ecrase).flatMap(x => tous(x).filter
 const VIGNETTE = 20 // pixels
 const vignettes = (n: Noeud): Noeud[] => (cleDe(n) === 'entete' || !seVoit(n) ? [] : n.type === 'Svg' && Number(n.props?.width) > VIGNETTE ? [n] : enfants(n).flatMap(vignettes))
 
+// Une décision qui parle d'une création montre son image ; les autres portent un petit signe carré, jamais une case grise.
+const signes = (n: Noeud): Noeud[] => (cleDe(n) === 'entete' || !seVoit(n) ? [] : n.type === 'Svg' && Number(n.props?.width) === 20 ? [n] : enfants(n).flatMap(signes))
+const AVEC_IMAGE = avec({}, noteSkydive, ...NOMS.map((nom, i) => ({ ...quiAttend(nom), ...(i === 0 ? { apercu: 'C:/a/devis.png' } : {}) })))
+
 for (const colonnes of [85, ETROIT])
   for (const images of [true, false])
     essai(`images ${images ? 'montrées' : 'cachées par la personne'} : les mêmes décisions, ${colonnes} colonnes`, async ($, on) => {
-      const { monte } = await ouvrir($, on, { ...PLEIN, fichiers: { ...PLEIN.fichiers, [`${BASE}/affichages/defaut.json`]: JSON.stringify({ blocs: { images } }) } }, colonnes)
+      const { monte } = await ouvrir($, on, { ...PLEIN, registre: AVEC_IMAGE, fichiers: { ...PLEIN.fichiers, [`${BASE}/affichages/defaut.json`]: JSON.stringify({ blocs: { images } }) } }, colonnes)
       expect(await combienDe(monte)).toBe(colonnes === ETROIT ? 3 : 4)
-      expect(vignettes(await arbre(monte)).length > 0).toBe(images)
+      const dessin = await arbre(monte)
+      expect([vignettes(dessin).length > 0, signes(dessin).length > 0]).toEqual([images, images])
     })
 
 // Une carte cliquable qui ne peint ni fond, ni bord, ni image se lit comme un bouton de texte nu.
@@ -368,3 +373,8 @@ for (const vue of ['atoi', 'projet'])
       expect(ecrases(dessin)).toEqual([])
       expect(nues(dessin)).toEqual([])
     })
+
+essai('le compte des missions est celui des lignes montrées, conditions comprises', async ($, on) => {
+  const mots = await aLEcran((await ouvrir($, on, AVEC_MISSIONS)).monte)
+  expect(mots[mots.indexOf('À déléguer à Skydive') + 1]).toBe('3')
+})

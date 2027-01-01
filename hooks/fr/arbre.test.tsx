@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { Commun, Rameau } from '../../types'
 import { ETATS, LETTRE, auMot, boutsDe, colonneDe, combienTiennent, court, hauteurDe, largeurDe, nomEnDeux, nomsCourts } from './arbre-modele'
+import { vignette } from './icones'
 import { BASE, MAINTENANT, SESSIONS, app, appuyer, contexte, essai, etapes, existe, ilYA, intrus, lu, marque, monterBarre, ouvrirMonde, registre } from './monde'
 import type { Cas, Monte, Moteur, Sur } from './monde'
 
@@ -188,10 +189,23 @@ essai('une discussion seule montre ses propres chantiers, le premier à régler 
   expect(JSON.stringify(await vueDe(monte))).toContain(marque('ballon'))
 })
 
-essai('une discussion neuve dit « Rien encore », jamais un écran blanc', async ($, on) => {
+essai('quand l’étape en cours attend la personne, la carte d’ici le dit comme la liste du projet', async ($, on) => {
+  const attendue = avec(r => {
+    r.demandes[0]!.projets!.forEach(calmer)
+    r.demandes[0]!.etapes = etapes('Relevé*', 'Ton accord', 'Coupures')
+  })
+  const { monte } = await ouvrir($, on, { registre: attendue, commun: silence, fichiers: enArbre([MERE, SIENNE, ...NEES]) })
+  const arbre = dedans(await vueDe(monte)).find(n => cleDe(n) === 'arbre')!
+  const [nom, etat] = textes(arbre).slice(3, 5) // la carte d'ici suit celle d'origine
+  expect(nom).toBe('Site de vols en ballon')
+  expect(etat).toMatch(/^À toi · /)
+})
+
+essai('une discussion neuve n’a rien à relier : le tableau prend la place, jamais un écran blanc', async ($, on) => {
   const id = SESSIONS.neuve
   const { monte } = await ouvrir($, on, { id, commun: silence, contexte: contexte(id, '', null) })
-  expect(textes(await vueDe(monte)).slice(-2)).toEqual(['Neuve', 'Rien encore'])
+  expect(textes(await vueDe(monte)).at(-1)).toMatch(/^Décris ce que tu veux faire/)
+  expect(await existe(monte, 'arbre-ici')).toBe(false)
 })
 
 essai('quatorze discussions : quatre se lisent, le reste se compte et se trouve au survol', async ($, on) => {
@@ -269,7 +283,7 @@ essai('rien d’une autre discussion n’entre dans « Ici », même au survol',
 const enVerger = (id: string, rameaux: Rameau[] = []): Cas => ({ id, contexte: contexte(id, 'Pages de vente du voyage', 'verger'), fichiers: enArbre(rameaux) })
 const LEUR = rameau(app(SESSIONS.verger), app(SESSIONS.neuve), 'Pages de vente du voyage', 30)
 const DEUX_VERGER: [string, Cas][] = [
-  ['celle qui porte la demande', enVerger(SESSIONS.verger)],
+  ['celle qui porte la demande', enVerger(SESSIONS.verger, [rameau(app(SESSIONS.neuve), app(SESSIONS.verger), 'Textes de la retraite', 10)])],
   ['celle d’où elle est née', enVerger(SESSIONS.neuve, [rameau(app(SESSIONS.neuve), null, 'Une autre page', 0), LEUR])],
 ]
 for (const [nom, cas] of DEUX_VERGER)
@@ -547,4 +561,10 @@ test('sous une carte qui porte déjà ce début, un nom long se dit par sa suite
 test('une durée se lit sans « il y a »', () => {
   expect([4, 40, 180, 60 * 26].map(minutes => court(MAINTENANT - minutes * 60_000, MAINTENANT))).toEqual(['4 min', '40 min', '3 h', '1 j'])
   expect(court(0, MAINTENANT)).toBe('')
+})
+
+test('sans image, la case d’une carte prend la teinte de son état ; au repos elle reste grise', () => {
+  expect(vignette(null, 64, 40, 'discussions', 6, 'bien')).toContain('var(--t)')
+  expect(vignette(null, 64, 40, 'discussions', 6)).not.toContain('var(--t)')
+  expect(vignette('data:image/png;base64,AAAA', 64, 40, 'discussions', 6, 'bien')).not.toContain('var(--t)')
 })

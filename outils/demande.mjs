@@ -28,7 +28,7 @@
 //   node demande.mjs liste [<id>] [--session <id>] [--detail]
 //   node demande.mjs affichage [--portee conversation|projet|tous] [--niveau moins|plus|ligne|essentiel|tout|detail] [--montrer a,b] [--cacher a,b]
 //                              [--projet <projet>|rien] [--suivre <id de demande>|rien]
-//                              [--vue retour|parcours|carte|galerie|liste|kanban] [--fond transparent|plein] [--noms oui|non] [--partout] [--depart] [--conversation <id>]
+//                              [--vue retour|carte|galerie|liste|kanban|equipe] [--fond transparent|plein] [--noms oui|non] [--partout] [--depart] [--conversation <id>]
 //     Règle la barre de cette conversation quand la personne le demande avec ses mots. Sans option : dit comment elle est réglée.
 //     --niveau : moins et plus passent par trois hauteurs, une ligne, normale (tout), détaillée (detail).
 //     --vue : ce que la barre montre d'abord. Au départ « retour » : ce qui ressort tout de suite de la conversation.
@@ -370,8 +370,13 @@ const motiver = (p, raison) => {
   if (raison?.trim()) p.refus.raison = p.note = raison.trim()
 }
 
+// Le même nom, écrit avec une autre majuscule, un accent en moins ou une autre apostrophe, reste la même étape (la même règle que
+// dans le mod) : sans cela, « construire la page » cochait une étape neuve et laissait « Construire la page » à faire pour toujours.
+const cleDuNom = nom => String(nom ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim()
+export const etapeDe = (etapes, nom) => etapes.find(e => e.nom === nom) ?? etapes.find(e => cleDuNom(e.nom) === cleDuNom(nom))
+
 const cocher = (etapes, nom, args, maintenant) => {
-  let e = etapes.find(x => x.nom === nom)
+  let e = etapeDe(etapes, nom)
   if (!e) etapes.push((e = { nom, fait: false }))
   const etaitFaite = e.fait
   const pct = nombre(args, 'pct')
@@ -521,7 +526,7 @@ function executerSousVerrou(cmd, id, reste, argv, f, maintenant) {
       const nomProjet = opt(reste, 'projet')
       const cible = nomProjet === undefined ? d : trouverProjet(d, nomProjet)
       cible.etapes ??= []
-      const etaitFaite = Boolean(cible.etapes.find(e => e.nom === reste[0])?.fait)
+      const etaitFaite = Boolean(etapeDe(cible.etapes, reste[0])?.fait)
       cocher(cible.etapes, reste[0], reste, maintenant)
       if (cible === d) toucher(d)
       else {
@@ -532,8 +537,9 @@ function executerSousVerrou(cmd, id, reste, argv, f, maintenant) {
         if (cible.etat === 'a-faire' && pourcentProjet(cible) > 0) passer(cible, 'en-cours')
       }
       ecrire(data, f)
-      if (!etaitFaite && cible.etapes.find(e => e.nom === reste[0])?.fait) {
-        noter(f, maintenant, { quoi: 'etape', id, ...(cible === d ? {} : { projet: cible.nom }), nom: reste[0], pct: pourcent(d) })
+      const faite = etapeDe(cible.etapes, reste[0])
+      if (!etaitFaite && faite?.fait) {
+        noter(f, maintenant, { quoi: 'etape', id, ...(cible === d ? {} : { projet: cible.nom }), nom: faite.nom, pct: pourcent(d) })
       }
       return repondre(d, `DEMANDE-MAJ ${id} ${pourcent(d)}%`, rappel(d))
     }
@@ -783,7 +789,9 @@ function executerSousVerrou(cmd, id, reste, argv, f, maintenant) {
 export const PORTEES = ['conversation', 'projet', 'tous']
 export const NIVEAUX = ['ligne', 'essentiel', 'tout', 'detail']
 export const FONDS = ['transparent', 'plein']
-export const VUES = ['retour', 'parcours', 'carte', 'galerie', 'liste', 'kanban'] // la première est celle du départ
+// Les noms lus à l'écran valent aussi : « tableau », « aperçus », « discussions », « agents ».
+const NOMS_DES_VUES = { tableau: 'retour', apercus: 'galerie', vitrine: 'galerie', discussions: 'carte', arbre: 'carte', agents: 'equipe' }
+export const VUES = ['retour', 'parcours', 'carte', 'galerie', 'liste', 'kanban', 'equipe'] // la première est celle du départ ; « parcours », l'ancien nom, se lit encore
 export const BLOCS = ['etapes', 'images', 'impact', 'demandes', 'atoi']
 const DIT = {
   portee: { conversation: 'ne parle que de cette conversation', projet: 'parle de cette conversation et de son projet', tous: 'parle de tous les projets' },
@@ -826,7 +834,7 @@ export function afficher(argv, f = FICHIER) {
   const a = drapeau(argv, 'depart') ? {} : lu(fichier)
   const changees = { blocs: [] }
   if (opt(argv, 'portee') !== undefined) a.portee = changees.portee = parmi('portee', opt(argv, 'portee'), PORTEES)
-  if (opt(argv, 'vue') !== undefined) a.disposition = changees.disposition = parmi('vue', opt(argv, 'vue'), VUES)
+  if (opt(argv, 'vue') !== undefined) a.disposition = changees.disposition = parmi('vue', NOMS_DES_VUES[cle(opt(argv, 'vue') ?? '')] ?? opt(argv, 'vue'), VUES)
   if (opt(argv, 'fond') !== undefined) a.fond = changees.fond = parmi('fond', opt(argv, 'fond'), FONDS)
   if (opt(argv, 'noms') !== undefined) {
     a.noms = parmi('noms', opt(argv, 'noms'), ['oui', 'non']) === 'oui'

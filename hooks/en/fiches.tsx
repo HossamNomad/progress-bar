@@ -16,7 +16,7 @@ import { LETTRE, lignesPour, majuscule, phraseEnLignes, seLitEn } from './lettre
 import { auBordDroit, avecNombre, corps, direNote, empile, enColonnes, etatDit, feuille, iconeDe, large, legende, lienDit, ligneDite, point, rang, trace } from './lignes'
 import type { LigneDite } from './lignes'
 import { CURSEUR, abreger, attendu, citer, estPressant, lienDe, seValide } from './phrases'
-import { accorder, attendToi, direEcheance, estConversation, estFini, estRefuse, ilYa, nomsVues, resumerEtapes, sansAccents } from './regle'
+import { accorder, attendToi, direEcheance, estAToi, estConversation, estFini, estRefuse, ilYa, nomsVues, resumerEtapes, sansAccents, segmentsEtapes } from './regle'
 import type { EtatSegment, Segment } from './regle'
 import { direSorte, gesteSur, gestesDeReponse } from './reponses'
 import type { GesteDit, Sorte } from './reponses'
@@ -178,7 +178,7 @@ export const ficheEtapes = (o: Outils, c: CommandesBandeau, titre: string, etape
       const sienne = etapes.find(s => s.nom === l.texte)
       const seLance = d !== null && l.etat === 'a-faire' && sienne !== undefined
       return rang(o, [
-        fixe(o, image(o, pastilleEtape(PASTILLE_DE[l.etat], sienne?.part ?? 0), '', 14, 14)),
+        fixe(o, image(o, pastilleEtape(PASTILLE_DE[l.etat], sienne?.part ?? 0, sienne && estAToi(sienne) ? 'toi' : 'encours'), '', 14, 14)),
         souple(o, dire(o, l.texte, l.etat === 'fait' || l.etat === 'a-faire' ? { couleur: GRIS } : { graisse: 'medium' })),
         seLance && auBordDroit(o, lienDit(o, `${avant}lancer-${i}`, 'Start', () => c.lancerEtape(d, l.texte))),
       ], { hauteur: 20 })
@@ -274,6 +274,11 @@ export const direProposition = (o: Outils, c: CommandesBandeau, p: Proposition):
       return { icone: 'suite', ton: 'encours', mot: p.mot, sujet: '', faire, fiche: () => feuille(o, p.mot, 'Goes into the prompt box: you read it, you send it', [corps(o, abreger(p.texte.replace(CURSEUR, '…'), 320), 7)]) }
     }
     case 'etape': {
+      // « Ton accord » ne se lance pas : il se donne, dans ses mots.
+      if (segmentsEtapes(p.demande).some(s => estAToi(s) && s.nom === p.nom)) {
+        const repondre = () => c.gesteDemande(p.demande)
+        return { icone: 'suite', ton: 'toi', mot: 'Answer', sujet: '', faire: repondre, fiche: () => feuille(o, p.nom, 'Waiting for your answer', [corps(o, `A sentence lands in your prompt box for ${citer(p.demande.titre)}: finish it, then send.`, 3)]) }
+      }
       const faire = () => c.lancerEtape(p.demande, p.nom)
       return { icone: 'suite', ton: 'encours', mot: 'Continue', sujet: '', faire, fiche: () => feuille(o, p.nom, 'Next step', [corps(o, `Start this step of ${citer(p.demande.titre)}.`, 3)]) }
     }

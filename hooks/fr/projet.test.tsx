@@ -71,6 +71,8 @@ const vignettes = async (monte: Monte, sous?: string) => {
   const tout = visibles(await monte.dessin.drawn())
   return (sous === undefined ? tout : visibles(tout.find(x => cleDe(x) === sous)?.children)).filter(estVignette)
 }
+// Sans image, une demande porte un petit signe carré à la place : jamais une case grise.
+const signes = async (monte: Monte) => visibles(await monte.dessin.drawn()).filter(x => x.type === 'Svg' && Number(x.props?.width) === 20 && Number(x.props?.height) === 20)
 const lignesLaissees = async (monte: Monte, texte: string) => visibles(await monte.dessin.drawn()).find(x => x.type === 'Text' && [x.children].flat(9).join('') === texte)?.props?.maxLines
 // Tout ce que porte la vue seule, fiches au survol comprises : ses mots et ses images, sans l'en-tête.
 const sousLEntete = async (monte: Monte) => JSON.stringify(await monte.dessin.drawn(), (_, x: unknown) => (typeof x === 'object' && x !== null && !Array.isArray(x) && cleDe(x as Noeud) === 'entete' ? null : x))
@@ -124,8 +126,9 @@ const HUIT = { registre: avec(l => [...l, ...Array.from({ length: 8 }, (_, i) =>
 essai('six lignes, le reste se compte ; ce qu’un clic vient de faire prend la place d’une ou deux', async ($, on) => {
   const { monde, monte } = await ouvrir($, on, HUIT)
   expect(await lignes(monte)).toBe(6)
-  // Une par ligne, et celle de la priorité.
-  expect((await vignettes(monte)).length).toBe(7)
+  // Deux demandes ont une image ; les cinq autres portent un signe, et la priorité a toujours le sien.
+  expect((await vignettes(monte)).length).toBe(2)
+  expect((await signes(monte)).length).toBe(6)
   const texte = await vu(monte)
   expect(texte).toContain('9 autres demandes')
   expect(texte).toContain('+ 3 autres')
@@ -272,4 +275,12 @@ essai('« Aucun » ne garde que la discussion, et la question ne revient pas', a
   await appuyer(monte, 'projet-aucun')
   expect(lu(monde, choixDInconnu)).toEqual({ portee: 'conversation' })
   expect(await vu(monte)).not.toContain('De quel projet parle cette discussion ?')
+})
+
+essai('deux demandes qui commencent pareil se distinguent par leur suite', async ($, on) => {
+  const titres = ['Page du café : la carte du soir', 'Page du café : la terrasse au printemps', 'Boutique en ligne : les couleurs']
+  const { monte } = await ouvrir($, on, { registre: avec(l => [...l, ...titres.map((titre, i) => demande(`pareille-${i}`, { titre }))]), commun: CALME })
+  const ecrits = (await vu(monte)).split(/\\?"/)
+  for (const dit of ['La carte du soir', 'La terrasse au printemps', 'Boutique en ligne']) expect(ecrits).toContain(dit)
+  expect(ecrits).not.toContain('Page du café')
 })

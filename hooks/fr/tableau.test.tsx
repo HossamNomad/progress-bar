@@ -7,7 +7,7 @@ import { principalDe } from './discussion'
 import type { Livrable } from './discussion'
 import { signeDuPoint } from './fiches'
 import { plaque } from './icones'
-import { BASE, MAINTENANT, SESSIONS, aLEcran, app, appuyer, auSurvol, contexte, demander, enTravail, essai, existe, finir, ilYA, imagesALEcran, marque, monterBarre, ouvrirMonde, redessine, registre, vu } from './monde'
+import { BASE, MAINTENANT, SESSIONS, aLEcran, app, appuyer, auSurvol, contexte, demander, enTravail, essai, etapes, existe, finir, ilYA, imagesALEcran, marque, monterBarre, ouvrirMonde, redessine, registre, vu } from './monde'
 import type { Cas, Monte, Moteur, Sur } from './monde'
 
 const REGLAGE = `${BASE}/affichages/${app(SESSIONS.ballon)}.json`
@@ -260,7 +260,7 @@ essai('le fond garde sa teinte, en laissant deviner ce qui est derrière', async
   expect(teintes).toHaveLength(4)
   for (const [r, v, b, a] of teintes) {
     expect(Math.max(r!, v!, b!) - Math.min(r!, v!, b!) <= 1).toBe(true) // neutre : aucune couleur ne s'y ajoute
-    expect(a! >= 0.8 && a! < 0.9).toBe(true) // subtil : le texte reste net
+    expect(a! >= 0.7 && a! < 0.85).toBe(true) // subtil : le texte reste net
   }
 })
 
@@ -293,6 +293,16 @@ essai('une barre dit ce qui est fait et ce qui reste ; au survol, chaque étape 
   enOrdre(await auSurvol(monte, 'avancee'), 'Étape 3 sur 4', 'Niche', 'Page', 'Revue', 'En ligne', 'Lancer', 'Une démo de plus à montrer aux clients.')
   await appuyer(monte, 'lancer-3')
   expect(monte.monde.champ.texte).toContain('« En ligne »')
+  expect(monte.monde.champ.envois).toBe(0)
+})
+
+essai('l’étape du moment attend la personne : le compte, la fiche et le geste le disent', async ($, on) => {
+  const monte = await ouvrir($, on, { registre: avec(vol => { vol.projets = []; vol.etapes = etapes('Relevé*', 'Ton accord', 'Coupures') }) })
+  expect(await aLEcran(monte, 'etapes')).toEqual(['Étape 2 sur 3', 'Ton accord', 'puis Coupures', '1 fait : voir', '1 à toi : voir', '1 à faire : voir'])
+  expect(await auSurvol(monte, 'compte-toi')).toContain('Ton accord')
+  expect((await aLEcran(monte, 'gestes'))[0]).toBe('Répondre')
+  await appuyer(monte, 'retour-etape')
+  expect(monte.monde.champ.texte).toMatch(/Ma réponse : $/)
   expect(monte.monde.champ.envois).toBe(0)
 })
 
@@ -385,4 +395,19 @@ essai('en étroit, une décision prend la place des gestes, et la barre ne garde
 essai('en étroit, sans décision, deux gestes au plus', async ($, on) => {
   const monte = await ouvrir($, on, { registre: NOTEE }, ETROIT)
   expect((await aLEcran(monte, 'gestes')).length).toBe(2)
+})
+
+essai('bloqué et en attente à la fois, une création se dit bloquée partout', async ($, on) => {
+  const r = avec(vol => void (vol.projets = [{ nom: 'Dépliant', etat: 'bloque', attend: 'toi', note: 'Il manque la photo.' }, { nom: 'Page de vente', etat: 'developpe', apercu: 'C:/a/ballon.png' }]))
+  const monte = await ouvrir($, on, { registre: r })
+  const mots = await aLEcran(monte)
+  expect(mots.some(m => m.startsWith('Dépliant, Bloqué'))).toBe(true)
+  expect(mots.some(m => m.startsWith('Dépliant, À toi'))).toBe(false)
+  expect(mots).toContain('1 bloqué : voir')
+})
+
+essai('dans la liste à cocher, une étape se lit en entier tant que la hauteur suffit', async ($, on) => {
+  const longue = 'Comparer les prix des trois torréfacteurs du quartier avant de signer'
+  const monte = await ouvrir($, on, { registre: avec(vol => { vol.projets = []; vol.etapes = etapes('Relevé*', longue, 'Ouvrir') }) })
+  expect((await aLEcran(monte)).filter(m => m === longue).length > 0).toBe(true)
 })

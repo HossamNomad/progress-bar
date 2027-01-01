@@ -59,6 +59,7 @@ const DEPARTS: Partial<Record<Disposition, string>> = {
   kanban: 'Each creation in the column of its state',
   galerie: 'Everything that was made, in large',
   carte: 'Where it comes from, what it started',
+  equipe: 'The agents started, their mission, what they handed in',
 }
 const PORTEES: [Portee, string, string][] = [
   ['conversation', 'Chat', 'This chat, and only this one'],

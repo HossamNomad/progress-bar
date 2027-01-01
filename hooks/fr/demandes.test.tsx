@@ -5,7 +5,7 @@ import { expect, test } from 'claude-code/testing'
 import type { Demande, EtatProjet, Projet } from '../../types'
 import { su } from './etat'
 import { commandesBandeau } from './gestes'
-import { MAINTENANT, SESSIONS, app, commun, contexte, ilYA, registre } from './monde'
+import { MAINTENANT, SESSIONS, app, commun, contexte, etapes, ilYA, registre } from './monde'
 import { situer } from './lieux'
 import { abreger, estOuiNon, gesteDe, lienDe, nouvelleConversation, poserCurseur, reponse, seServirDe } from './phrases'
 import {
@@ -19,6 +19,7 @@ import {
   dossierDe,
   dossierDuProjet,
   enClair,
+  estAToi,
   estArretee,
   estFinie,
   etiquetteDe,
@@ -42,6 +43,7 @@ import {
   reglagesDe,
   regrouper,
   segmentsDemande,
+  segmentsEtapes,
 } from './regle'
 import { projetDuDossier } from './lieux'
 import type { Reglages } from './regle'
@@ -115,6 +117,21 @@ test('un nom entre guillemets n’attend personne', async () => {
   expect(attend('Attend ton « oui » pour partir')).toBe(true)
   expect(attend('Tout est prêt, c’est à toi')).toBe(true)
   expect(attend('Il manque ton accord sur la vue « Carte »')).toBe(true)
+})
+
+test('l’étape en cours peut attendre la personne, sauf si la demande dit le contraire', async () => {
+  const etapes = (...noms: string[]) => noms.map(nom => ({ nom: nom.replace('*', ''), fait: nom.endsWith('*') }))
+  expect(attendToi({ etapes: etapes('Relevé des coûts*', 'Ton accord', 'Coupures') })).toBe(true)
+  expect(attendToi({ etapes: etapes('Relevé des coûts*', 'Ton accord*', 'Coupures') })).toBe(false)
+  expect(attendToi({ etapes: etapes('Relevé des coûts', 'Ton accord') })).toBe(false)
+  expect(attendToi({ attend: 'rien', etapes: etapes('Ton accord') })).toBe(false)
+})
+
+test('seule l’étape du moment se dit « À toi », jamais une étape faite ou à venir', async () => {
+  const aToi = (...noms: string[]) => segmentsEtapes({ etapes: noms.map(nom => ({ nom: nom.replace('*', ''), fait: nom.endsWith('*') })) }).filter(estAToi).map(s => s.nom)
+  expect(aToi('Relevé*', 'Ton accord', 'Coupures')).toEqual(['Ton accord'])
+  expect(aToi('Relevé', 'Ton accord')).toEqual([])
+  expect(aToi('Ton accord*', 'Coupures')).toEqual([])
 })
 
 test('« À toi » suit ce dont la barre parle', async () => {
@@ -436,4 +453,13 @@ test('un outil qui échoue le dit, et rien ne change', async () => {
     expect(dit()).toBe(ECHEC)
   }
   expect([m.champ, su.demandes[0]!.projets![0]!.etat]).toEqual(['', 'developpe'])
+})
+
+test('n’attend la personne que ce qui l’attend vraiment : ni un mot cité, ni un travail arrêté, ni ce que Claude doit faire', () => {
+  const siennes = (suite: Partial<Demande> = {}) => segmentsEtapes({ etapes: etapes('Relevé*', 'Ton accord', 'Coupures'), ...suite }).filter(estAToi).map(s => s.nom)
+  for (const suite of [{}, { attend: 'toi' }] as Partial<Demande>[]) expect(siennes(suite)).toEqual(['Ton accord'])
+  for (const suite of [{ attend: 'claude' }, { attend: 'rien' }, { statut: 'arrete' }] as Partial<Demande>[]) expect(siennes(suite)).toEqual([])
+  const citee = etapes('Relevé*', 'Corriger « À toi » dans la barre')
+  expect(segmentsEtapes({ etapes: citee }).some(estAToi)).toBe(false)
+  expect(attendToi({ etapes: citee })).toBe(false)
 })

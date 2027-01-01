@@ -819,3 +819,61 @@ essai('de retour dans la conversation, la lecture gardée revient sans rien rede
   await attendre(monte)
   expect(monde.modeles).toEqual([])
 })
+
+// --- Vu sur les vraies conversations, le 31/12/2026 ---
+
+test('« Je lui ai aussi signalé… » : le titre dit la chose, pas à qui elle a été dite', () => {
+  const r = lireReponse('', "J'ai trouvé pourquoi le titre disparaissait.\n\nJ'ai envoyé à la boutique la cause, la correction et un test. Je lui ai aussi signalé que, sur grand écran, « janvier » ne répond pas à la souris.")
+  expect(r.points.map(p => p.titre).filter(t => /^je lui/i.test(t))).toEqual([])
+  expect(r.points.at(-1)!.titre).toMatch(/^Sur grand écran/)
+  // Gardé coupé en plein élan par une version d'avant, il se reprend depuis sa phrase.
+  const garde = { ...lireReponse(DEMANDE, LIVREE), points: [{ genre: 'risque', titre: 'Je lui', detail: 'Je lui ai aussi signalé que, sur grand écran, « janvier » ne répond pas à la souris.', chiffre: '' }] }
+  expect(lireGardee(JSON.stringify(garde))!.points[0]!.titre).toMatch(/^Sur grand écran/)
+})
+
+test('une case de tableau se lit sans ses astérisques', () => {
+  const r = lireReponse('', "Rien à surveiller.\n\n| Sujet | Où |\n| --- | --- |\n| **La carte** | Le registre des versions, les règles et les notes |\n| **La vitrine** | La page de l'offre |")
+  expect(r.points.map(p => p.titre)).toEqual(['La carte', 'La vitrine'])
+  expect(JSON.stringify(r)).not.toContain('*')
+})
+
+test('« aucune » reste avec ce qu’elle nie, et ne crie pas au danger', () => {
+  const r = lireReponse('', 'La vérification est passée.\n\n- **Alertes envoyées** : aucune\n- **Erreurs** : aucune\n- **Pages lues** : 12')
+  expect(r.points.map(p => p.titre)).toEqual(['Alertes envoyées : aucune', 'Erreurs : aucune', 'Pages lues'])
+  expect(r.points.map(p => p.genre)).not.toContain('risque')
+  const garde = { ...r, points: [{ genre: 'risque', titre: 'Alertes envoyées', detail: 'Aucune.', chiffre: '' }] }
+  expect(lireGardee(JSON.stringify(garde))!.points).toEqual([{ genre: 'fait', titre: 'Alertes envoyées : aucune', detail: '', chiffre: '' }])
+})
+
+test('« Lu », seul au-dessus d’une liste, prend la première ligne ; relu, il ne la prend pas deux fois', () => {
+  const r = lireReponse('', 'La semaine est calme.\n\n**Lu**\n- Aucune dépense cette semaine\n- Aucune demande depuis trois jours\n\n**À venir**\n- Relire le bail mardi')
+  const lu = r.points.find(p => /^lu\b/i.test(p.titre))
+  if (lu) expect(lu.titre.split(' ').length).toBeGreaterThan(1)
+  expect(lireGardee(JSON.stringify(r))!.points).toEqual(r.points)
+})
+
+test('un titre ne se réduit pas au lieu ou au moment par lequel la phrase commence', () => {
+  const titre = (texte: string) => lireReponse('', texte).resultat
+  expect(titre("Sur la page d'accueil, le prix de la formule est affiché en haut.")).toBe('Prix de la formule affiché en haut')
+  const longues = 'Tout est prêt.\n\n- Dans le menu, les trois plats du jour sont écrits.\n- Depuis hier soir, la photo du four manque sur la page.'
+  const [plats, photo] = lireReponse('', longues).points.map(p => p.titre)
+  expect([plats, photo]).toEqual([expect.stringContaining('plats du jour'), expect.stringContaining('hoto du four manque')])
+})
+
+test('un titre qui s’arrête avant « mais » le laisse deviner', () => {
+  const [point] = lireReponse('', "Voilà où on en est.\n\n- J'ai envoyé la notification de secours, mais elle n'est pas arrivée sur le téléphone.\n- La carte est imprimée.").points
+  expect(point!.titre).toMatch(/…$/)
+  expect(point!.detail).toContain('mais')
+})
+
+test('une phrase ne s’arrête pas juste avant sa date, et peut laisser l’heure', () => {
+  const titres = (texte: string) => lireReponse('', texte).points.map(p => p.titre)
+  const longues = 'Rien de neuf ce matin.\n\n- La dernière lecture réussie date du 14/12 à 18 h 08 : un avis reçu depuis peut donc attendre.\n- Il faut fixer la date.\n- Le café ferme les 12/12 et 13/12.'
+  const [lecture, fixer, ferme] = titres(longues)
+  expect(lecture).toBe('Dernière lecture réussie date du 14/12')
+  expect(fixer).toMatch(/date$/)
+  expect(ferme).toContain('13/12')
+  // Une réponse déjà gardée se répare à la lecture.
+  const gardee = { ...lireReponse('', longues), points: [{ genre: 'fait', titre: 'La dernière lecture réussie date', detail: 'La dernière lecture réussie date du 14/12 à 18 h 08.', chiffre: '' }] }
+  expect(lireGardee(JSON.stringify(gardee))!.points[0]!.titre).toBe('Dernière lecture réussie date du 14/12')
+})

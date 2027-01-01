@@ -59,6 +59,7 @@ const DEPARTS: Partial<Record<Disposition, string>> = {
   kanban: 'Chaque création dans la colonne de son état',
   galerie: 'Tout ce qui a été créé, en grand',
   carte: "D'où elle vient, ce qu'elle a fait naître",
+  equipe: "Les agents lancés, leur mission, ce qu'ils ont rendu",
 }
 const PORTEES: [Portee, string, string][] = [
   ['conversation', 'Discussion', 'Cette discussion, et elle seule'],

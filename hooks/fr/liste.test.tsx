@@ -66,9 +66,10 @@ for (const colonnes of [LARGE, ETROIT])
     expect(boutonsMalDessines(await monte.dessin.drawn())).toEqual([])
   })
 
-essai('commencée, sans rien au suivi : une ligne le dit, jamais un écran vide', async ($, on) => {
+essai('commencée, sans rien au suivi : le tableau dit quoi faire, jamais une liste vide', async ($, on) => {
   const monte = await ouvrir($, on, { registre: { demandes: [] } })
-  expect((await aLEcran(monte)).join(' ')).toContain('Rien à cocher')
+  expect((await aLEcran(monte)).join(' ')).toContain('Décris ce que tu veux faire')
+  expect(await existe(monte, 'vue-liste')).toBe(false)
   expect(boutonsMalDessines(await monte.dessin.drawn())).toEqual([])
 })
 
@@ -78,6 +79,12 @@ essai('des étapes sans livrable : la liste prend la place, sans carte', async (
   expect(await existe(monte, 'autres-livrables')).toBe(false)
   expect(await vu(monte)).not.toContain('"fiche-vol')
   expect(boutonsMalDessines(await monte.dessin.drawn())).toEqual([])
+})
+
+essai('l’étape qui attend la personne le dit au bout de sa ligne', async ($, on) => {
+  const monte = await ouvrir($, on, { registre: avec(vol => { vol.projets = []; vol.etapes = etapes('Relevé*', 'Ton accord', 'Coupures') }) })
+  expect(await aLEcran(monte, 'point-1')).toEqual(['Ton accord', 'À toi'])
+  expect(await aLEcran(monte, 'tete')).toContain('1 à toi')
 })
 
 // --- Chaque geste ---

@@ -12,12 +12,13 @@ import { vignette } from './icones'
 import type { Icone, Ton } from './icones'
 import { dansLaPlace, largeurDe as enPixels, lignesPour, majuscule, phraseEnLignes, seLitEn } from './lettres'
 import { NEUTRE, bandeauDit, corps, empile, enColonnes, enEcart, etatDit, feuille, fort, iconeDe, legende, ligneDite, pile, point, rang, rangGestes, retrecit, trace, zone } from './lignes'
-import { aLancer, estConditionnelle } from './missions'
+import { estConditionnelle } from './missions'
 import type { MissionVue } from './missions'
 import { attendu, citer, lienDe } from './phrases'
 import { accorder, cleAToi, debloqueesPar, direEcheance, dossierDe, dossierDuGroupe, dossierDuProjet, estConversation, heure, ilYa, joursAvant, nomDossier } from './regle'
 import type { LigneAToi } from './regle'
 import { decisionsHorsListe } from './discussion'
+import { tuileDe } from './relief'
 import { gesteSur, gestesDeReponse } from './reponses'
 import type { GesteDit } from './reponses'
 import { estEtroit } from './tableau'
@@ -108,7 +109,17 @@ export const ligneAClic = (o: Outils, cle: string, label: string, presser: () =>
   avecFiche(o, `zone-${cle}`, zone(o, cle, label, presser, rang(o, contenu, { ecart: 12, reste: { minHeight: enLignes(hauteur - 2) } }), { marge: MARGE }), fiche, { marginLeft: enColonnes(-MARGE - 1), ...mesure })
 
 export const TIMBRE = { largeur: 48, hauteur: 30 }
-export const timbre = (o: Outils, photo: string | null | undefined, icone: Icone) => image(o, vignette(photo ? o.photos.timbre(photo) : null, TIMBRE.largeur, TIMBRE.hauteur, icone, 6), '', TIMBRE.largeur, TIMBRE.hauteur)
+// Sans image, un signe au milieu de la place qu'elle aurait eue : un cadre gris vide n'apprend rien.
+export const timbre = (o: Outils, photo: string | null | undefined, icone: Icone, ton: Ton = 'calme') => {
+  const { Box } = o.el
+  const vue = photo ? o.photos.timbre(photo) : null
+  if (vue) return image(o, vignette(vue, TIMBRE.largeur, TIMBRE.hauteur, icone, 6), '', TIMBRE.largeur, TIMBRE.hauteur)
+  return (
+    <Box width={enColonnes(TIMBRE.largeur)} flexShrink={0} flexDirection="row" justifyContent="center">
+      {tuileDe(o, icone, ton, 20)}
+    </Box>
+  )
+}
 
 // Un mot qui se clique au bout d'une ligne : son fond ne paraît qu'au survol, et il finit sur le bord.
 const AU_BOUT = { flexShrink: 0, marginRight: enColonnes(-1) }
@@ -343,13 +354,13 @@ const largeurBouton = (mot: string) => largeurDe(mot, 14) + 2 * AIR_DU_BOUTON
 const auBord = (o: Outils, gestes: JSX.Element[], estPlein = false) => rangGestes(o, gestes, 8, { flexShrink: 0, ...(estPlein ? {} : { marginRight: enColonnes(-AIR_DU_BOUTON) }) })
 
 const suivante = (o: Outils, e: EtatBandeau, x: Choix, px: number) => {
-  const signe = e.reglages.blocs.images && fixe(o, timbre(o, x.photo, x.icone))
+  const signe = e.reglages.blocs.images && fixe(o, timbre(o, x.photo, x.icone, x.estBloque ? 'mal' : 'toi'))
   const place = px - (signe ? TIMBRE.largeur + 12 : 0) - MARGE - 8 - largeurBouton(x.verbe) + AIR_DU_BOUTON
   const textes = pile(o, [corps(o, tenir(x.nom, place)), ligneGrise(o, place, quoi(x))], 0)
   return rang(o, [ligneAClic(o, x.cle, `Look at: ${x.nom}`, x.regarder, [signe, souple(o, textes)], x.fiche, LIGNE, SOUPLE), auBord(o, x.agir(x.cle, false, false))])
 }
 
-const enLigneDuReste = (o: Outils, x: Choix): LigneReste => ({ cle: x.cle, nom: x.nom, signe: timbre(o, x.photo, x.icone), bout: x.estBloque ? point(o, 'mal') : null, regarder: x.regarder })
+const enLigneDuReste = (o: Outils, x: Choix): LigneReste => ({ cle: x.cle, nom: x.nom, signe: timbre(o, x.photo, x.icone, x.estBloque ? 'mal' : 'toi'), bout: x.estBloque ? point(o, 'mal') : null, regarder: x.regarder })
 
 const tete = (o: Outils, mot: string, nombre: number, bout: JSX.Element | null) => {
   const { Box } = o.el
@@ -484,7 +495,7 @@ const skydive = (o: Outils, c: CommandesBandeau, missions: MissionVue[], px: num
   return empile(
     o,
     [
-      tete(o, missions.some(m => !m.lanceeA && !m.faiteA) ? 'To hand to Skydive' : 'Handed to Skydive', aLancer(missions).length, leReste(o, 'missions-reste', caches.length, () => c.tableau(), () => ficheMissions(o, caches))),
+      tete(o, missions.some(m => !m.lanceeA && !m.faiteA) ? 'To hand to Skydive' : 'Handed to Skydive', missions.length, leReste(o, 'missions-reste', caches.length, () => c.tableau(), () => ficheMissions(o, caches))),
       empile(o, missions.slice(0, n).map((m, i) => ligneSkydive(o, c, m, i, { px, hauteur, estPlein: estSeule && i === 0 })), ENTRE),
     ],
     8,

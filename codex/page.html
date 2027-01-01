@@ -126,16 +126,24 @@ function openScope(node) {
     scope.on.forEach(f => f())
     clearTimeout(tip?.from === node ? closing : 0)
   })
-  // A redraw may slide a box under a still pointer: only a real move opens its sheet.
-  node.addEventListener('mousemove', e => (e.movementX || e.movementY) && scope.tips.length && showTip(scope))
+  // A redraw may slide a box under a still pointer: only a real move opens its sheet, once the pointer has come to rest.
+  node.addEventListener('mousemove', e => {
+    if (!(e.movementX || e.movementY) || !scope.tips.length) return
+    if (tip?.from === node) return clearTimeout(closing)
+    clearTimeout(resting)
+    resting = setTimeout(() => node.isConnected && showTip(scope), REST)
+  })
   node.addEventListener('mouseleave', e => {
     scope.off.forEach(f => f())
-    if (scope.tips.length) hideTip(e)
+    if (!scope.tips.length) return
+    clearTimeout(resting)
+    hideTip()
   })
   return scope
 }
 
-let tip = null, closing = 0
+const REST = 200
+let tip = null, closing = 0, resting = 0
 const shut = () => {
   clearTimeout(closing)
   tip?.node.remove()

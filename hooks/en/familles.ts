@@ -140,6 +140,6 @@ export const descendants = (n: Noeud): Noeud[] => n.enfants.flatMap(x => [x, ...
 
 // « Sujet · 5/9 · étape » : le nom que la barre donne d'elle-même. Son sujet suffit ici, sans la parenthèse finale.
 export const nomNet = (titre: string) => {
-  const sujet = titre.replace(/ · \d+\/\d+(?: · .*)?$/, '').trim()
+  const sujet = titre.replace(/ · (?:\d+\/\d+|\d{1,3}\s?%)(?: · .*)?$/, '').trim()
   return (sujet.replace(/\s*\([^()]*\)$/, '').trim() || sujet) || 'Unnamed conversation'
 }

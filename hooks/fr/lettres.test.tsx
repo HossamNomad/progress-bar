@@ -15,6 +15,8 @@ const COUPES: [string, number, string][] = [
   ['Relue en 7 min, corrigée ensuite', 12, 'Relue'],
   ['Budget de 1 700 € validé', 15, 'Budget'],
   ['Prête depuis 2 jours', 14, 'Prête'],
+  ['Trouver les vidéos libres (soirée, villa, durées) et leurs droits', 41, 'Trouver les vidéos libres'],
+  ['Relire la page (deux fois) puis corriger', 28, 'Relire la page (deux fois)'],
   ['Anticonstitutionnellement', 10, 'Anticonstitutionnellement'],
 ]
 
@@ -37,6 +39,7 @@ const PHRASES: [string, string, string][] = [
   ['Note de 8,2 sur 10 pour la page, relue par Astra', 'Note de 8,2 sur 10 pour la page, relue', 'Note de 8,2 sur 10 pour la page'],
   ["Prêt. La page de vente s'ouvre sur ton téléphone", "Prêt. La page de vente s'ouvre sur", "Prêt. La page de vente s'ouvre"],
   ['Tout est prêt.', 'Tout est prêt. Et le reste aussi', 'Tout est prêt.'],
+  ['Trouver les vidéos libres (soirée, villa, durées) et leurs droits', 'Trouver les vidéos libres (soirée, villa, dur', 'Trouver les vidéos libres'],
 ]
 
 test('une phrase trop longue finit à sa ponctuation, ou au dernier mot qui tient quand elle en dirait trop peu', async () => {

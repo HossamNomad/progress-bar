@@ -7,7 +7,7 @@ import type { Bout, Branche, Etat, Mesures, Nom } from './arbre-modele'
 import type { CommandesBandeau, EtatBandeau, Rangees } from './bandeau'
 import { avecFiche, barreContinue, bouton, cliquable, dire, enBoutons, fixe, image, largeurUtile, souple } from './briques'
 import type { Outils } from './briques'
-import { decisionsDe, origineDe } from './discussion'
+import { decisionsDe, enfantsDIci, origineDe } from './discussion'
 import type { Decision, Livrable } from './discussion'
 import { nomDIci } from './entete'
 import { nomNet } from './familles'
@@ -19,7 +19,7 @@ import { vignette } from './icones'
 import type { Icone } from './icones'
 import { seLitEn } from './lettres'
 import { EN_GESTE, NEUTRE, corps, direNote, empile, enColonnes, enEcart, etatDit, feuille, iconeDe, jeton, large, legende, ligneDite, pile, point, rang, rangGestes, trace, zone } from './lignes'
-import { abreger, gesteDemande } from './phrases'
+import { abreger, repriseDe } from './phrases'
 import { ilYa, pourcent } from './regle'
 import { gesteSur, gestesDeReponse } from './reponses'
 import { decisionEnHaut, estEtroit, enBref } from './tableau'
@@ -27,16 +27,16 @@ import { decisionEnHaut, estEtroit, enBref } from './tableau'
 const PLACE = { large: 284, etroit: 288 } // la hauteur que la vue ne dépasse jamais
 const ENTRE = { large: 6, etroit: 4 } // ce que le bandeau laisse entre deux rangées, une fois dessiné
 const COLONNE = { origine: 168, ici: 200, projet: 168 }
-const GOUTTIERE = 24
+export const GOUTTIERE = 24
 type Gabarit = Mesures & { ecart: number; photo: { largeur: number; haut: number; taille: Taille } }
 const GRANDES: Gabarit = { hauteur: 52, entre: 6, ecart: 12, photo: { largeur: 64, haut: 40, taille: 'petite' } }
 const PETITES: Gabarit = { hauteur: 44, entre: 4, ecart: 10, photo: { largeur: 48, haut: 30, taille: 'timbre' } }
 const PLACE_A_TROIS = 660 // en dessous, trois colonnes ne laissent plus lire les noms
-const MARGE = 6 // l'air d'une ligne autour de ce qu'elle montre ; avec son bord, elle déborde de 7
-const DEBORD = MARGE + 1
+export const MARGE = 6 // l'air d'une ligne autour de ce qu'elle montre ; avec son bord, elle déborde de 7
+export const DEBORD = MARGE + 1
 const PETITE = { largeur: 48, haut: 30, entre: 4 }
 // Celle-ci, partout où elle se montre : un bord d'un cheveu, un fond à peine gris.
-const MARQUEE = { borderColor: NEUTRE.filet, backgroundColor: NEUTRE.fond, hover: { backgroundColor: NEUTRE.survol } }
+export const MARQUEE = { borderColor: NEUTRE.filet, backgroundColor: NEUTRE.fond, hover: { backgroundColor: NEUTRE.survol } }
 const TEXTE_MAX = 480 // une question plus longue ne se tranche pas en un clic
 
 // --- Ce que montre une ligne ---
@@ -51,7 +51,7 @@ const photosDe = (o: Outils, e: EtatBandeau, livrables: Livrable[], taille: Tail
   e.reglages.blocs.images ? [...new Set(livrables.flatMap(l => o.photos[taille](l.projet.apercu) ?? []))] : []
 
 // Le nom d'une carte a la taille de la question du haut : la vue garde trois tailles de texte, pas quatre.
-const nomDeCarte = (o: Outils, texte: string, lignes = 2) => dire(o, texte, { taille: 'body', graisse: 'semibold', lignes })
+export const nomDeCarte = (o: Outils, texte: string, lignes = 2) => dire(o, texte, { taille: 'body', graisse: 'semibold', lignes })
 
 const enEtat = (o: Outils, etat: Etat, suite = '', hauteur = 20) => rang(o, [point(o, etat.ton, etat.estCreux), legende(o, [etat.mot, suite].filter(Boolean).join(' · '))], { ecart: 6, hauteur })
 
@@ -185,7 +185,7 @@ const rangeeDe = (o: Outils, { photos: [premiere, ...suite], icone, nom, point: 
   return rang(
     o,
     [
-      fixe(o, image(o, vignette(premiere ?? null, l, haut, icone, 6), '', l, haut)),
+      fixe(o, image(o, vignette(premiere ?? null, l, haut, icone, 6, etat.ton), '', l, haut)),
       souple(o, dit && nom.lignes === 1 ? pile(o, [nomme, rang(o, [souple(o, legende(o, dit))], { hauteur: INTERLIGNE })], 0) : nomme),
       suite.length > 0 ? rang(o, suite.map(source => fixe(o, image(o, vignette(source, PETITE.largeur, PETITE.haut, 'image', 5), '', PETITE.largeur, PETITE.haut))), { ecart: PETITE.entre, reste: { flexShrink: 0 } }) : null,
       auBout(o, colonne, pile(o, [enEtat(o, etat, '', INTERLIGNE), droite ? sousLeMot(o, droite, INTERLIGNE) : null], 0)),
@@ -216,7 +216,7 @@ const rangeesDe = (o: Outils, e: EtatBandeau, branches: Branche[], colonne: numb
 
 // --- La colonne de droite et ses traits ---
 
-type Pousse = { lignes: JSX.Element; haut: number; bouts: Bout[]; colonne: number }
+export type Pousse = { lignes: JSX.Element; haut: number; bouts: Bout[]; colonne: number }
 
 const pousser = (o: Outils, e: EtatBandeau, c: CommandesBandeau, branches: Branche[], cadre: Cadre): Pousse => {
   const g = cadre.gabarit
@@ -259,9 +259,9 @@ const debordante = (o: Outils, contenu: JSX.Element, reste: Record<string, unkno
   )
 }
 
-const TRAIT_SIMPLE: Bout[] = [{ y: 12, ton: null, arret: 0 }]
+export const TRAIT_SIMPLE: Bout[] = [{ y: 12, ton: null, arret: 0 }]
 
-const enCoudes = (o: Outils, gauche: (JSX.Element | null)[], { lignes, haut, bouts }: Pousse, gouttiere: number, reste: Record<string, unknown> = {}) => {
+export const enCoudes = (o: Outils, gauche: (JSX.Element | null)[], { lignes, haut, bouts }: Pousse, gouttiere: number, reste: Record<string, unknown> = {}) => {
   const { Box } = o.el
   return (
     <Box key="arbre" flexDirection="row" alignItems="center">
@@ -307,7 +307,7 @@ const carteOrigine = (o: Outils, e: EtatBandeau, c: CommandesBandeau, depart: De
     o,
     [
       rang(o, [souple(o, legende(o, 'Origin')), quand ? fixe(o, legende(o, quand)) : null], { hauteur: 20 }),
-      image(o, vignette(photo ?? null, COLONNE.origine, 84, 'discussions'), '', COLONNE.origine, 84),
+      image(o, vignette(photo ?? null, COLONNE.origine, 84, 'discussions', 8, depart.noeud ? ETATS[depart.noeud.etat].ton : 'calme'), '', COLONNE.origine, 84),
       rang(o, [souple(o, dire(o, nomEnDeux(nom, COLONNE.origine, LETTRE.nom), { lignes: 2 }))], { hauteur: 40, aligne: 'flex-start' }),
     ],
     4,
@@ -359,7 +359,7 @@ const carteIci = (o: Outils, e: EtatBandeau, c: CommandesBandeau, etat: Etat) =>
         paddingX={enColonnes(8)}
         paddingY={enEcart(8)}
       >
-        {image(o, vignette(photo ?? null, l, haut, 'discussions', 6), '', l, haut)}
+        {image(o, vignette(photo ?? null, l, haut, 'discussions', 6, etat.ton), '', l, haut)}
         {pile(o, [nomDeCarte(o, nomEnDeux(nom, l, LETTRE.titre)), enEtat(o, etat, avanceeDIci(e))], 0)}
       </Box>,
     ),
@@ -379,7 +379,7 @@ const ligneIci = (o: Outils, e: EtatBandeau, c: CommandesBandeau, etat: Etat, co
 // --- « Nouvelle discussion ? » : seulement quand c'est vrai ---
 
 const proposer = (o: Outils, c: CommandesBandeau, { demande, part }: NonNullable<ReturnType<typeof aRepartir>>, dessus: number) => {
-  const faire = () => c.nouvelle(gesteDemande(demande).texte)
+  const faire = () => c.nouvelle(repriseDe(demande).texte)
   return rangGestes(
     o,
     [
@@ -405,18 +405,18 @@ const proposer = (o: Outils, c: CommandesBandeau, { demande, part }: NonNullable
 // --- La portée « Ici » ---
 
 // La place qui reste à l'arbre sous les rangées du haut et au-dessus de celles du bas.
-const place = (o: Outils, rangees: (number | null)[]) => {
+export const place = (o: Outils, rangees: (number | null)[]) => {
   const [toute, entre] = estEtroit(o) ? [PLACE.etroit, ENTRE.etroit] : [PLACE.large, ENTRE.large]
   return rangees.reduce<number>((reste, x) => (x === null ? reste : reste - x - entre), toute)
 }
 
 const HAUT_GESTES = 28
 const AIR_NEUVE = 12 // sous l'arbre, assez pour que la proposition ne se lise pas comme une ligne de plus
-const HAUT_CONFIRME = 34 // ce qu'un clic vient de faire, posé par le bandeau au-dessus de la vue
+export const HAUT_CONFIRME = 34 // ce qu'un clic vient de faire, posé par le bandeau au-dessus de la vue
 const TRONC = 8 // en étroit, le tronc descend sous l'icône de l'origine
 const RETRAIT = 16
 
-const deHautEnBas = (o: Outils, tete: (JSX.Element | null)[], { lignes, haut, bouts }: Pousse, reste: Record<string, unknown> = {}) => {
+export const deHautEnBas = (o: Outils, tete: (JSX.Element | null)[], { lignes, haut, bouts }: Pousse, reste: Record<string, unknown> = {}) => {
   const { Box } = o.el
   const { entre } = PETITES
   const l = RETRAIT + DEBORD
@@ -496,6 +496,12 @@ const leProjet = (o: Outils, e: EtatBandeau, c: CommandesBandeau): (JSX.Element 
   const pousse = branches.length > 0 ? pousser(o, e, c, branches, { place: libre, largeur: largeurUtile(o) - COLONNE.projet - gouttiere - DEBORD, petites: 3, gabarit: GRANDES, carte: nom, memeColonne: [] }) : rien(o, 'Nothing in progress')
   return [enCoudes(o, [carte], pousse, gouttiere)]
 }
+
+// Un arbre a besoin de liens : une discussion d'où l'on vient, ou qui est née ici, une demande à séparer, ou deux branches au moins.
+export const aDesLiens = (o: Outils, e: EtatBandeau, estProjet: boolean) =>
+  estProjet
+    ? e.vue.ouvertes.length > 0 && (e.vue.estDossierConnu || e.reglages.portee === 'tous')
+    : enfantsDIci(e.famille).length > 0 || departDe(o, e) !== null || aRepartir(e) !== null || branchesDIci(e, [], null, o.maintenant).length > 1
 
 export const discussions = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean): Rangees =>
   (estProjet ? leProjet(o, e, c) : laDiscussion(o, e, c)).filter((x): x is JSX.Element => x !== null)

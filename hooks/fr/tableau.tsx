@@ -4,7 +4,7 @@
 import type { CommandesBandeau, EtatBandeau } from './bandeau'
 import { BLEU, GRIS, VERT, avecFiche, chiffreDe, cliquable, dire, enBoutons, enLignes, fixe, image, largeurUtile, souple } from './briques'
 import type { Outils } from './briques'
-import { cheminDe } from './chemin'
+import { cheminDe, direRang } from './chemin'
 import { SUR_PHOTO, carte, carteBasse, mosaique, tuile } from './dessin'
 import { cleLivrable, decisionsDe, jalonsDe, livrablesDIci, origineDe, principalDe, propositionsDe } from './discussion'
 import type { Decision, Livrable, Origine } from './discussion'
@@ -18,7 +18,8 @@ import { nomNet } from './familles'
 import { verbeBref, verbeOuvrir } from './phrases'
 import { accorder, attendToi, estArretee, estFilm, estFinie, ilYa, nomCreation, nomsVues, parAvancee, pourcent, pourcentProjet, segmentsDemande, segmentsEtapes, segmentsProjet } from './regle'
 import type { Segment } from './regle'
-import { anneauDe, barreRelief, caseDe, comptesDe, compteursOuverts, etatDeJauge, jaugeRelief, largeurDesComptes, ligneACocher, panneau, pctDeJauge, pointsALire, pointsDuTravail, tuileDe } from './relief'
+import { anneauDe, barreRelief, caseDe, comptesDe, compteursOuverts, etatDeJauge, hautDuPoint, jaugeRelief, largeurDesComptes, ligneACocher, lignesDuPoint, panneau, pctDeJauge, pointsALire, pointsDuTravail, tuileDe } from './relief'
+import type { Case } from './relief'
 import type { GesteDit } from './reponses'
 import type { Point, Reponse, Verdict } from './retours'
 
@@ -296,7 +297,7 @@ const grandeCarte = (o: Outils, c: CommandesBandeau, l: Livrable, i: number, lar
     photo: o.photos.vignette(p.apercu),
     nom: p.nom,
     etat: p.etat,
-    mot: attendToi(p) ? 'À toi' : MOTS_ETAT[p.etat],
+    mot: p.etat !== 'bloque' && attendToi(p) ? 'À toi' : MOTS_ETAT[p.etat],
     chiffre: avis ? `${direNote(avis.note)}/10` : chiffreDe(p),
     couleurChiffre: avis && tonNote(avis.note) !== 'calme' ? SUR_PHOTO[tonNote(avis.note) === 'bien' ? 'fait' : 'bloque'] : undefined,
     sorte: sorteDe(iconeDe(p)),
@@ -424,15 +425,24 @@ const aCocher = (o: Outils, e: EtatBandeau, place = 0): ADroite | null => {
   const cases = pointsDuTravail(d, d ? livrablesDIci(e).filter(l => l.demande.id === d.id).map(l => l.projet) : [], e.vue.plan).map(caseDe)
   if (cases.length < 2) return null
   const colonnes = cases.length > 4 && place >= DEUX_COLONNES ? 2 : 1
+  const l = place > 0 ? (place - 2 * 12 - BORDS - 16 * (colonnes - 1)) / colonnes : 0
+  const enColonne = <T,>(tous: T[]) => {
+    const parColonne = Math.ceil(tous.length / colonnes)
+    return Array.from({ length: colonnes }, (_, i) => tous.slice(i * parColonne, (i + 1) * parColonne))
+  }
+  // Un nom coupé peut changer de sens : tant que la hauteur suffit, il prend deux lignes.
+  const lignesDe = (lus: Case[]) => lus.map(x => (l > 0 ? lignesDuPoint(x, l) : 1))
+  const hautDe = (lignes: number[]) => Math.max(...enColonne(lignes).map(siennes => siennes.reduce((t, n) => t + hautDuPoint(n), 0)))
   const dessiner = (haut: number) => {
     const rangs = Math.max(1, Math.floor((haut - BORDS - 2 * AIR) / LIGNE))
-    const l = place > 0 ? (place - 2 * 12 - BORDS - 16 * (colonnes - 1)) / colonnes : 0
-    const dites = pointsALire(cases, colonnes * rangs).map(x => ligneACocher(o, x, null, 'footnote', l))
-    const parColonne = Math.ceil(dites.length / colonnes)
-    const listes = Array.from({ length: colonnes }, (_, i) => souple(o, pile(o, dites.slice(i * parColonne, (i + 1) * parColonne), 0)))
+    const lus = pointsALire(cases, colonnes * rangs)
+    const lignes = lignesDe(lus)
+    const tiennent = hautDe(lignes) <= haut - BORDS - 2 * AIR
+    const dites = lus.map((x, i) => ligneACocher(o, x, null, 'footnote', l, tiennent ? lignes[i] : 1))
+    const listes = enColonne(dites).map(siennes => souple(o, pile(o, siennes, 0)))
     return panneau(o, 'calme', [colonnes > 1 ? rang(o, listes, { ecart: 16, aligne: 'flex-start' }) : pile(o, dites, 0)], { marge: 12, air: AIR, reste: { minHeight: enLignes(haut) } })
   }
-  return { bas: 0, voulu: BORDS + 2 * AIR + LIGNE * Math.ceil(cases.length / colonnes), estListe: true, dessiner }
+  return { bas: 0, voulu: BORDS + 2 * AIR + hautDe(lignesDe(cases)), estListe: true, dessiner }
 }
 
 // --- Où l'on en est : un anneau, le rang de l'étape, ce qui est fait puis ce qui reste ---
@@ -442,7 +452,7 @@ const COTE_ANNEAU = 44
 
 // Les étapes de la demande, sinon celles du plan que la discussion s'est donné.
 const etapesDe = ({ vue: { tete: d, plan } }: EtatBandeau): Segment[] =>
-  d ? segmentsEtapes(d.etapes ?? [], estFinie(d)) : (plan?.etapes ?? []).map(x => ({ nom: x.nom, etat: x.etat, part: x.etat === 'fait' ? 100 : 0 }))
+  d ? segmentsEtapes(d, estFinie(d)) : (plan?.etapes ?? []).map(x => ({ nom: x.nom, etat: x.etat, part: x.etat === 'fait' ? 100 : 0 }))
 
 const avancee = (o: Outils, e: EtatBandeau, c: CommandesBandeau, livrables: Livrable[], origine: Origine | null, estBasse: boolean): { hauteur: number; dessin: JSX.Element } | null => {
   const { tete: d, plan } = e.vue
@@ -457,7 +467,7 @@ const avancee = (o: Outils, e: EtatBandeau, c: CommandesBandeau, livrables: Livr
   const jalons = jalonsDe(e.vue, null, 4)
   const courant = jalons.find(j => j.etat === 'ici' || j.etat === 'bloque')
   const total = chemin ? chemin.faites.length + (chemin.ici ? 1 : 0) + chemin.avenir.length : 0
-  const rangDite = chemin?.ici && total > 1 ? `Étape ${chemin.faites.length + 1} sur ${total}` : ''
+  const rangDite = direRang(chemin, segments.length)
   const estFini = d ? estFinie(d) : total > 0 && !chemin?.ici
   const estPausee = d !== null && estArretee(d)
   // Au travail, l'étape du moment se lit déjà en titre, à gauche : ici, son rang suffit.

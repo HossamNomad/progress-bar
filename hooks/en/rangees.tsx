@@ -1,6 +1,6 @@
 // Les rangées communes au bandeau et au tableau de bord : un titre et sa barre, une rangée de cartes, une demande sur une ligne.
 import type { Demande, Projet } from '../../types'
-import { GRIS, SOUPLE, avecFiche, barreDemande, cliquable, dire, enLignes, ficheDemande, ficheProjet, fixe, image, souple } from './briques'
+import { GRIS, SOUPLE, ancre, avecFiche, barreDemande, cliquable, dire, enLignes, ficheDemande, ficheProjet, fixe, image, souple } from './briques'
 import type { Commandes, Outils } from './briques'
 import { tuile } from './dessin'
 import { LIBELLES, PX_PAR_COLONNE, estArretee, ordonnerProjets, pourcent, pourcentProjet } from './regle'
@@ -46,15 +46,7 @@ export const scene = (o: Outils, cle: string, largeur: number, hauteur: number, 
 // Un nom court au survol, là où le dessin n'a pas la place de l'écrire.
 export const nomAuSurvol = (o: Outils, cle: string, nom: string, x: number, y: number, t: number) => {
   const { Box } = o.el
-  return (
-    !o.sansFiches && (
-      <Box key={cle} flexDirection="column" height={enLignes(t)} {...pose(x - t / 2, y - t / 2, t)}>
-        <Box position="absolute" display="none" hover={{ display: 'flex' }}>
-          <Box flexDirection="column">{dire(o, nom)}</Box>
-        </Box>
-      </Box>
-    )
-  )
+  return !o.sansFiches && ancre(o, cle, { flexDirection: 'column', height: enLignes(t), ...pose(x - t / 2, y - t / 2, t) }, null, () => <Box flexDirection="column">{dire(o, nom)}</Box>)
 }
 
 // --- La ligne vivante : une seule phrase, la plus utile maintenant ---

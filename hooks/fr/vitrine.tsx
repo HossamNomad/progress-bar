@@ -82,13 +82,13 @@ const piecesDe = (o: Outils, e: EtatBandeau, estProjet: boolean): Piece[] => {
 
 // Sans image, une tuile franche à la couleur de l'état, avec la miniature de ce qu'elle sera.
 const TUILE: Record<EtatProjet, [string, string]> = {
-  'a-faire': ['#5B606B', '#343842'],
-  'en-cours': ['#3569C9', '#1B3568'],
-  developpe: ['#6D55C4', '#362A69'],
-  deploye: ['#27804F', '#154A2D'],
-  fait: ['#27804F', '#154A2D'],
-  bloque: ['#B5464A', '#5C2224'],
-  refuse: ['#5B606B', '#343842'],
+  'a-faire': ['#8D929B', '#666B75'],
+  'en-cours': ['#7296D6', '#4C6CA8'],
+  developpe: ['#9584D0', '#6B5CA4'],
+  deploye: ['#64A583', '#437A5D'],
+  fait: ['#64A583', '#437A5D'],
+  bloque: ['#C98183', '#96585B'],
+  refuse: ['#8D929B', '#666B75'],
 }
 const teinte = (etat: EtatProjet, l: number, haut: number, rayon: number) =>
   `<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${TUILE[etat][0]}"/><stop offset="1" stop-color="${TUILE[etat][1]}"/></linearGradient></defs>${boite(0, 0, l, haut, rayon, 'url(#t)')}`
@@ -106,8 +106,9 @@ const fondFlou = (photo: string | null, etat: EtatProjet, l: number, haut: numbe
     `<defs><filter id="f" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="20"/></filter><clipPath id="s">${boite(0, 0, l, haut, RAYON, '#000')}</clipPath></defs>` +
       teinte(etat, l, haut, RAYON) +
       (photo ? `<g clip-path="url(#s)"><image filter="url(#f)" href="${photo}" x="-50" y="-50" width="${n2(l + 100)}" height="${n2(haut + 100)}" preserveAspectRatio="xMidYMid slice"/></g>` : '') +
-      boite(0, 0, l, haut, RAYON, TUILE[etat][1], 0.62) +
-      boite(0, 0, l, haut, RAYON, NOIR, 0.18),
+      boite(0, 0, l, haut, RAYON, TUILE[etat][1], 0.56) +
+      `<rect class="nuit" width="${n2(l)}" height="${n2(haut)}" rx="${RAYON}" fill="${NOIR}"/>`,
+    '.nuit{opacity:.16}@media (prefers-color-scheme:dark){.nuit{opacity:.42}}',
   )
 
 // `visible` : la part qui tient dans la scène ; en étroit, le reste est coupé net au bord au lieu d'en sortir.
@@ -144,14 +145,14 @@ const VUE = { largeur: 50, image: 31, hauteur: 37, pas: 55 }
 // La petite vignette du dessous : celle du centre est cernée de bleu, un point ambre attend la personne, le trait dit l'état.
 const pellicule = (p: Piece, photo: string | null, estAuCentre: boolean, pct: number) => {
   const { largeur: l, image: haut } = VUE
-  const couleur = { bien: '#2FA566', mal: '#E5484D', toi: '#F5A623', encours: '#3B82F6', autre: '#8B5CF6', calme: '#8A8F98' }[p.ton]
+  const couleur = { bien: '#4FA578', mal: '#D06E70', toi: '#D9A050', encours: '#6690DC', autre: '#9480D6', calme: '#969BA3' }[p.ton]
   return svg(
     l,
     VUE.hauteur,
     teinte(p.etat, l, haut, 6) +
       (photo ? photoDans(photo, 0, 0, l, haut, 'c', 6) : esquisse(p.sorte, l / 2, haut / 2, 15, '#FFFFFF')) +
-      (estAuCentre ? cerne(l, haut, 6, 2.5, '#3B82F6') : boite(0, 0, l, haut, 6, NOIR, 0.12) + cerne(l, haut, 6, 1, '#808080', 0.35)) +
-      (p.attend ? `<circle cx="${l - 8}" cy="8" r="4.5" fill="#F5A623" stroke="#fff" stroke-width="1.5"/>` : '') +
+      (estAuCentre ? cerne(l, haut, 6, 2.5, '#6690DC') : boite(0, 0, l, haut, 6, NOIR, 0.12) + cerne(l, haut, 6, 1, '#808080', 0.35)) +
+      (p.attend ? `<circle cx="${l - 8}" cy="8" r="4.5" fill="#E3AC5E" stroke="#fff" stroke-width="1.5"/>` : '') +
       boite(1, 34, l - 2, 3, 1.5, couleur, 0.28) +
       (pct > 0 ? boite(1, 34, Math.max(4, ((l - 2) * pct) / 100), 3, 1.5, couleur) : ''),
   )
@@ -462,11 +463,20 @@ const rienAVoir = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: bo
 const HAUTE = { large: { plusieurs: 190, seule: 236, detail: 310 }, etroit: { plusieurs: 156, seule: 200, detail: 210 } }
 const CONFIRMATION = 44 // ce qu'un clic vient de faire se dit au-dessus : la scène lui cède sa place
 
+const ecartesDe = (e: EtatBandeau, estProjet: boolean) => (estProjet ? refusesDuProjet(e) : refusesDIci(e.vue))
+
+// Une création, même refusée : elle peut encore se reprendre.
+export const aDesCreations = (o: Outils, e: EtatBandeau, estProjet: boolean) => piecesDe(o, e, estProjet).length + ecartesDe(e, estProjet).length > 0
+
+// Des tuiles sans aucune image ne disent rien de plus que le tableau : l'icône attend la première vraie image.
+export const aDesImages = (o: Outils, e: EtatBandeau, estProjet: boolean) =>
+  ecartesDe(e, estProjet).length > 0 || piecesDe(o, e, estProjet).some(p => p.png !== null || (p.livrable?.projet.versions ?? []).some(v => v.apercu))
+
 export const vitrine = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean): Rangees => {
   if (estEnGrille(e)) return apercus(o, e, c, estProjet)
   const pieces = piecesDe(o, e, estProjet)
   // Tout a été écarté : la grille sait montrer les refusés et les reprendre.
-  const ecartes = estProjet ? refusesDuProjet(e) : refusesDIci(e.vue)
+  const ecartes = ecartesDe(e, estProjet)
   if (pieces.length === 0) return ecartes.length > 0 ? apercus(o, e, c, estProjet) : rienAVoir(o, e, c, estProjet)
 
   const l = Math.max(largeurPleine(o.colonnes) - 1, largeurUtile(o))

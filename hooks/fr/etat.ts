@@ -1,7 +1,7 @@
 // Ce que le bandeau et le tableau de bord savent, et comment ils l'apprennent : de petites lectures locales, jamais lentes.
 import type { EngineInterface as Dollar } from 'claude-code'
 
-import type { Affichage, Brouillon, Commun, Contexte, Demande, Disposition, EtatProjet, PlanVu, Projet, Rameau } from '../../types'
+import type { Affichage, Brouillon, Commun, Contexte, Demande, Disposition, Equipe, Equipes, EtatProjet, PlanVu, Projet, Rameau } from '../../types'
 import { lireFamilles } from './familles'
 import { SERVEUR_SESSIONS, texteDe } from './fil'
 import { lireConso } from './gps'
@@ -26,12 +26,14 @@ import {
   lireContexte,
   lireRegistre,
   miennes,
+  objet,
   reglagesDe,
   retenirNom,
 } from './regle'
 import type { AppelPlan, Changement, Onglet } from './regle'
-import { dernierEchange, empreinte, lireGardee, lireReponse } from './retours'
-import type { Reponse } from './retours'
+import { lireEquipes } from './equipe-modele'
+import { ARRETS, couper, dernierEchange, empreinte, lireGardee, lireReponse } from './retours'
+import type { Echange, Reponse } from './retours'
 
 const DEMANDES = () => dans('demandes.json')
 const CONTEXTES = () => dans('contextes')
@@ -42,6 +44,7 @@ const MISSIONS = () => dans('missions.json')
 const CONSO = () => dans('conso.json')
 const FAMILLES = () => dans('familles.json')
 const HIGGSFIELD = () => dans('higgsfield.json')
+const EQUIPES = () => dans('equipes')
 export const RETOURS = () => dans('retours')
 
 const UNE_MINUTE = 60_000
@@ -111,7 +114,8 @@ export const su = {
   partout: {} as Affichage, // et pour toutes
   travaille: false,
   dit: null as { texte: string; le: number | null } | null, // la dernière demande, telle que tapée
-  echange: null as { demande: string; texte: string } | null, // et la réponse brute qui l'a suivie
+  repondu: null as { texte: string; le: number | null } | null, // celle à laquelle une réponse est déjà arrivée
+  echange: null as Echange | null, // et la réponse brute qui l'a suivie
   reponse: null as Reponse | null, // ce qu'on en a retenu
   reponseVue: '', // la dernière que la vue « Retour » a montrée
   // Aucun message encore : la page d'accueil d'une conversation neuve n'accepte qu'un dessin léger.
@@ -119,12 +123,17 @@ export const su = {
   confirmation: null as Confirmation | null,
   retour: null as { app: string; titre: string; jusqua: number } | null,
   brouillon: null as Brouillon | null,
+  equipe: null as Equipes | null, // les agents lancés ici
+  voisines: null as Record<string, Equipe[]> | null, // ceux des autres discussions du projet, par conversation
   poste: posteNeuf(),
   visiteAvant: 0, // la visite précédente du tableau de bord : ce qui a bougé depuis est nouveau
   panneauVuA: 0, // le dernier dessin du tableau de bord
   colonnes: 0, // la largeur du dernier dessin de la barre ; 0 : elle n'est pas là
   version: null as string | null, // celle de la barre qui tourne ici
   versionPrete: null as string | null, // une autre, installée depuis
+  survol: null as string | null, // où la souris s'est arrêtée dans la barre ; null : le guetteur n'a encore rien dit
+  relance: 0, // 0 ou 1 : change un rien dans le dessin, pour que le navigateur revoie la souris
+  guetEnPanne: false, // il ne tourne pas : les fiches s'ouvrent comme l'application le fait d'elle-même
 }
 
 export function redessiner($: Dollar) {
@@ -604,7 +613,10 @@ async function ouvrirConversation($: Dollar, id: string) {
       confirmation: null,
       retour: null,
       brouillon: null,
+      equipe: null,
+      voisines: null,
       dit: partie,
+      repondu: null,
       echange: null,
       reponse: null,
       leger: partie === null,
@@ -612,13 +624,14 @@ async function ouvrirConversation($: Dollar, id: string) {
   }
   su.conversation = id
   const maintenant = await $.clock.now()
-  const [, garde, lieu, passage, messages, retour] = await Promise.all([
+  const [, garde, lieu, passage, messages, retour, equipe] = await Promise.all([
     relireDemandes($),
     contexteGarde($, id),
     projetDIci($),
     $.store.get(cleVu(id)).catch(() => null),
     lireMessages($),
     $.fs.read(`${RETOURS()}/${id}.json`).then(lireGardee, () => null),
+    equipeGardee($, id),
     relireCommun($, maintenant),
     relireCaches($),
   ])
@@ -628,6 +641,8 @@ async function ouvrirConversation($: Dollar, id: string) {
   su.lieu = lieu
   su.front = lieu?.nom ?? null
   retenirNom(su.front)
+  su.equipe = equipe
+  equipeAVoir = true
   await relireAffichage($)
   // Une demande partie pendant ces lectures est plus récente que ce qu'elles rapportent.
   if (su.dit !== null) {
@@ -640,8 +655,10 @@ async function ouvrirConversation($: Dollar, id: string) {
   const echange = dernierEchange(messages)
   const estLaMeme = retour !== null && (echange === null || empreinte(echange.texte) === retour.cle)
   su.echange = echange
-  su.reponse = estLaMeme ? retour : echange && lireReponse(echange.demande, echange.texte, nomsDIci())
+  const lue = echange && lireReponse(echange.demande, echange.texte, nomsDIci())
+  su.reponse = estLaMeme ? retour : lue && echange?.estCoupe ? couper(lue, ARRETS.aborted) : lue
   su.dit = echange?.demande ? { texte: echange.demande, le: estLaMeme ? retour.demandeLe : null } : null
+  su.repondu = su.dit
 }
 
 // Le premier dessin n'attend que quelques lectures locales ; le reste arrive ensuite, sans bloquer.
@@ -675,6 +692,126 @@ let minuteDessinee = 0
 let contexteDemandeA = 0
 let versionLueA = 0
 
+// --- Les agents lancés ici : relevés dans leurs journaux par equipe.mjs, et gardés pour l'ouverture suivante ---
+
+let equipeEnCours = false
+let equipeAVoir = true
+let equipeLueA = 0
+let traceAgents = ''
+const PASSES_MAX = 8 // une grosse discussion se lit en plusieurs fois, et se montre à mesure
+
+// Un agent vient de partir, ou de rendre ce qu'on attendait de lui.
+export const agentsOntBouge = () => {
+  equipeAVoir = true
+}
+
+async function equipeGardee($: Dollar, id: string, dossier = EQUIPES()) {
+  if (!idSur(id)) return null
+  try {
+    return lireEquipes(JSON.parse(await $.fs.read(`${dossier}/${id}.json`)))
+  } catch {
+    return null
+  }
+}
+
+const sansHeure = (x: Equipes | null) => JSON.stringify(x && { ...x, maj: 0 })
+async function rafraichirEquipe($: Dollar) {
+  if (equipeEnCours || !idSur(su.conversation)) return
+  equipeEnCours = true
+  equipeAVoir = false
+  const id = su.conversation
+  try {
+    for (let passe = 0; passe < PASSES_MAX; passe++) {
+      const r = await executer($, 'equipe.mjs', ['equipe', ...mesIds(), '--garder'], { timeoutMs: 20_000, env: { PROGRESS_BAR_LANGUAGE: 'fr' } })
+      const lues = r?.exitCode === 0 ? lireEquipes(JSON.parse(r.stdout)) : null
+      if (!lues || id !== su.conversation) return
+      const change = sansHeure(lues) !== sansHeure(su.equipe)
+      su.equipe = lues
+      if (change) redessiner($)
+      if (!lues.suite) return
+    }
+  } catch {
+    // on garde ce qu'on sait
+  } finally {
+    equipeEnCours = false
+  }
+}
+
+// Le journal d'un agent au travail a-t-il grandi ? Le regarder coûte bien moins que de tout relire.
+const journauxAuTravail = () =>
+  Object.values(su.equipe?.dossiers ?? {}).flatMap(d =>
+    (su.equipe?.equipes ?? []).flatMap(x => x.agents.filter(a => a.etat === 'encours').map(a => (x.genre === 'etapes' ? `${d}/subagents/workflows/${x.id}/agent-${a.id}.jsonl` : `${d}/subagents/agent-${a.id}.jsonl`))),
+  )
+async function agentsEcrivent($: Dollar) {
+  const trace = (await Promise.all(journauxAuTravail().map(chemin => traceDe($, chemin)))).join('|')
+  if (trace === traceAgents) return false
+  traceAgents = trace
+  return true
+}
+
+async function suivreEquipe($: Dollar, maintenant: number) {
+  const auTravail = su.equipe?.equipes.some(x => x.etat === 'encours') ?? false
+  const depuis = maintenant - equipeLueA
+  if (!equipeAVoir && !(auTravail && depuis >= DIX_SECONDES && (depuis >= TROIS_MINUTES || (await agentsEcrivent($))))) return
+  equipeLueA = maintenant
+  await rafraichirEquipe($)
+}
+
+// Les autres discussions du projet : relevées seulement tant qu'on regarde le projet, une fois par minute.
+const VOISINES_MAX = 12
+let voisinesEnCours = false
+let voisinesLuesA = 0
+
+const autresDuProjet = (maintenant: number) => {
+  const [ici, app] = [new Set(mesIds()), monApp()]
+  const siennes = new Map<string, string[]>()
+  for (const d of vueCourante(maintenant).ouvertes) {
+    if (!d.app || !d.session || d.app === app || ici.has(d.session) || !idSur(d.session)) continue
+    siennes.set(d.app, [...new Set([...(siennes.get(d.app) ?? []), d.session])])
+  }
+  return [...siennes].slice(0, VOISINES_MAX)
+}
+
+async function suivreVoisines($: Dollar, maintenant: number) {
+  if (voisinesEnCours || maintenant - voisinesLuesA < UNE_MINUTE) return
+  voisinesEnCours = true
+  voisinesLuesA = maintenant
+  const autres = autresDuProjet(maintenant)
+  const id = su.conversation
+  // « Rien » ne se dit qu'une fois tout relevé : avant, on ne sait pas encore.
+  const montrer = async (estFini: boolean) => {
+    const lues: Record<string, Equipe[]> = {}
+    for (const [app, sessions] of autres) {
+      const equipes = (await Promise.all(sessions.map(id => equipeGardee($, id, `${EQUIPES()}/voisines`)))).flatMap(x => x?.equipes ?? [])
+      if (equipes.length > 0) lues[app] = equipes.sort((a, b) => (b.fin ?? Infinity) - (a.fin ?? Infinity))
+    }
+    if (id !== su.conversation) return
+    const suite = estFini || su.voisines || Object.keys(lues).length > 0 ? lues : null
+    if (JSON.stringify(suite) === JSON.stringify(su.voisines)) return
+    su.voisines = suite
+    redessiner($)
+  }
+  try {
+    if (autres.length === 0) return await montrer(true)
+    await montrer(false)
+    for (let passe = 0; passe < PASSES_MAX; passe++) {
+      const r = await executer($, 'equipe.mjs', ['voisines', ...autres.flatMap(([, sessions]) => sessions)], { timeoutMs: 20_000, env: { PROGRESS_BAR_LANGUAGE: 'fr' } })
+      const dit: unknown = r?.exitCode === 0 ? JSON.parse(r.stdout) : null
+      const encore = objet(dit) && dit.suite === true && passe < PASSES_MAX - 1
+      await montrer(!encore)
+      if (!encore) return
+    }
+  } catch {
+    // On garde ce qu'on sait ; si on ne sait rien, on ne laisse pas « Je lis… » à l'écran : la prochaine minute réessaiera.
+    if (su.voisines === null && id === su.conversation) {
+      su.voisines = {}
+      redessiner($)
+    }
+  } finally {
+    voisinesEnCours = false
+  }
+}
+
 export async function suivre($: Dollar, dansLApplication: boolean) {
   if (suiviEnCours) return
   suiviEnCours = true
@@ -696,6 +833,8 @@ export async function suivre($: Dollar, dansLApplication: boolean) {
     if (dansLApplication) {
       if (await relireCommun($, maintenant)) change = true
       void rafraichirCommun($, maintenant).catch(() => undefined)
+      if (!su.leger) void suivreEquipe($, maintenant).catch(() => undefined)
+      if (!su.leger && su.ecran.onglet === 'dossier') void suivreVoisines($, maintenant).catch(() => undefined)
     }
     // « il y a 5 min » vieillit même quand rien ne bouge.
     const minute = Math.floor(maintenant / UNE_MINUTE)

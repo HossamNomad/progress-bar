@@ -1,7 +1,7 @@
 // Le bandeau au-dessus du champ : le tableau de bord de cette discussion, et ce qui s'ouvre depuis lui.
 // Ici, seulement l'aiguillage : chaque vue a son fichier, et rend des rangées posées sur la même plaque.
-import type { Brouillon, Contexte, Demande, Disposition, EtatProjet, Idee, Projet } from '../../types'
-import { discussions } from './arbre'
+import type { Brouillon, Contexte, Demande, Disposition, Equipe, Equipes, EtatProjet, Idee, Projet } from '../../types'
+import { aDesLiens, discussions } from './arbre'
 import { aToiIci } from './atoi'
 import { enLignes, image, largeurUtile } from './briques'
 import type { Commandes, Outils } from './briques'
@@ -9,6 +9,7 @@ import { creditIci } from './credit'
 import { detail } from './detail'
 import { elastique } from './dessin'
 import { entete } from './entete'
+import { aDesAgents, equipe } from './equipe'
 import type { Poste } from './etat'
 import type { Famille } from './familles'
 import { ficheOuverte } from './fiche'
@@ -17,21 +18,22 @@ import type { Higgsfield } from './higgsfield'
 import { plaque } from './icones'
 import { ideesIci } from './idees'
 import type { Rapprochement } from './liens'
-import { kanban } from './kanban'
+import { aRanger, kanban } from './kanban'
 import { enUneLigne, essentiel } from './ligne'
 import { enColonnes, vientDeSeFaire } from './lignes'
 import type { Confirme } from './lignes'
-import { liste } from './liste'
+import { aDesLignes, liste } from './liste'
 import type { MissionVue } from './missions'
 import { projetIci } from './projet'
 import { PX_PAR_COLONNE, largeurPleine } from './regle'
 import type { Changement, LigneAToi, Nouvelle, Onglet, Reglages, Vue } from './regle'
+import { GUETTEUR, PAS, groupe, largeurGuet } from './guet'
 import { reglagesIci } from './reglages'
 import type { Reponse } from './retours'
 import { simple } from './simple'
 import { tableau } from './tableau'
 import { versionsIci } from './versions'
-import { vitrine } from './vitrine'
+import { aDesCreations, aDesImages, vitrine } from './vitrine'
 
 export type Fiche = { demande: Demande; projet: Projet; vue: number | null } // null : ses vues défilent
 
@@ -61,6 +63,8 @@ export type EtatBandeau = {
   dernierMessage: number
   confirmation: Confirme | null
   retour: { app: string; titre: string } | null // d'où vient la personne, quand un clic l'a amené ici
+  equipe: Equipes | null // les agents lancés ici
+  voisines: Record<string, Equipe[]> | null // ceux des autres discussions du projet ; rien tant qu'on ne les a pas relevés
   brouillon: Brouillon | null
   reponse: Reponse | null // ce qui ressort de la dernière réponse
   dit: { texte: string; le: number | null } | null // la dernière demande, telle que tapée
@@ -123,14 +127,27 @@ const ongletDe = (e: EtatBandeau): Onglet => {
   return e.onglet
 }
 
-// Cinq façons de regarder ; une ancienne se lit comme le tableau.
+// Six façons de regarder ; une ancienne se lit comme le tableau.
 export const vueLue = (d: Disposition): Exclude<Disposition, 'parcours'> => (d === 'parcours' ? 'retour' : d)
 
 const PANNEAUX: Partial<Record<Onglet, VueDuBandeau>> = { atoi: aToiIci, credit: creditIci, idees: ideesIci, versions: versionsIci, reglages: reglagesIci }
 
+// Une vue vide n'aide personne : chaque discussion ne propose que celles qui ont quelque chose à montrer. Le tableau sait toujours quoi dire.
+const vuesOffertes = (o: Outils, e: EtatBandeau, c: CommandesBandeau, estProjet: boolean): ReadonlySet<Disposition> =>
+  new Set<Disposition>([
+    'retour',
+    ...(aDesLignes(e, estProjet) ? ['liste' as const] : []),
+    ...(aRanger(o, e, c, estProjet) ? ['kanban' as const] : []),
+    // Demandée par « Tout voir », elle s'ouvre même sans image : un clic ne tombe jamais dans le vide.
+    ...(aDesImages(o, e, estProjet) || (e.montree === 'galerie' && aDesCreations(o, e, estProjet)) ? ['galerie' as const] : []),
+    ...(aDesLiens(o, e, estProjet) ? ['carte' as const] : []),
+    ...(aDesAgents(o, e, estProjet) ? ['equipe' as const] : []),
+  ])
+
 const vueDe = (o: Outils, e: EtatBandeau, c: CommandesBandeau, onglet: Onglet): Rangees => {
   const estProjet = onglet === 'dossier'
   if (e.montree === 'carte') return discussions(o, e, c, estProjet)
+  if (e.montree === 'equipe') return equipe(o, e, c, estProjet)
   if (e.montree === 'galerie') return vitrine(o, e, c, estProjet)
   if (e.montree === 'liste') return liste(o, e, c, estProjet)
   if (e.montree === 'kanban') return kanban(o, e, c, estProjet)
@@ -147,6 +164,23 @@ const BORD = { x: 12, y: 14 } // le blanc que l'application laisse autour, que l
 const ENTRE = 12 // pixels entre deux rangées
 const ENTRE_ETROIT = 8
 
+// La ligne témoin de guet.ts, coupée à zéro : elle ne prend ni place ni clic. À appeler une fois tout le reste dessiné.
+const temoin = (o: Outils) => {
+  if (!o.guet || !('Client' in o.el)) return null
+  const { Box, Client } = o.el
+  const { ancres, montree, relance } = o.guet
+  return (
+    <Box position="absolute" left={0} top={0} width={0} height={0} overflow="hidden" flexDirection="row">
+      <Box flexDirection="row" width={largeurGuet(ancres.length)} height={1 + relance} flexShrink={0}>
+        <Client key={GUETTEUR} module="./guetteur.tsx" width={0} flexGrow={1} height={1} props={{ cles: ancres, montree }} />
+        {ancres.map((_, i) => (
+          <Box display="none" width={PAS * (i + 1)} height={1} flexShrink={0} hover={{ display: 'flex', scope: groupe(i + 1) }} />
+        ))}
+      </Box>
+    </Box>
+  )
+}
+
 export const surVerre = (o: Outils, contenu: (JSX.Element | false | null)[], haute = PLUS_HAUTE) => {
   const { Box } = o.el
   const [x, y] = [-BORD.x / PX_PAR_COLONNE, -enLignes(BORD.y)]
@@ -160,6 +194,7 @@ export const surVerre = (o: Outils, contenu: (JSX.Element | false | null)[], hau
       </Box>
       <Box flexDirection="column" rowGap={enLignes(largeurUtile(o) < 560 ? ENTRE_ETROIT : ENTRE)}>
         <Box position="absolute" left={0} top={0} width={0} height={0} />
+        {temoin(o)}
         {contenu.filter(Boolean)}
       </Box>
     </Box>
@@ -194,11 +229,14 @@ export const feuilleDerriere = ({ Box }: Pick<Outils['el'], 'Box'>, colonnes: nu
 
 export const bandeau = (o: Outils, etat: EtatBandeau, c: CommandesBandeau) => {
   if (!o.aCartes) return simple(o, etat, c)
-  const e: EtatBandeau = { ...etat, montree: vueLue(etat.montree) }
+  const choisie: EtatBandeau = { ...etat, montree: vueLue(etat.montree) }
   // Une fiche ou un onglet ouvert depuis la ligne se montre en entier, puis la ligne revient.
-  if (e.reglages.niveau === 'ligne' && e.fiche === null && e.onglet === null) return surVerre(o, [enUneLigne(o, e, c)])
-  const onglet = ongletDe(e)
+  if (choisie.reglages.niveau === 'ligne' && choisie.fiche === null && choisie.onglet === null) return surVerre(o, [enUneLigne(o, choisie, c)])
+  const onglet = ongletDe(choisie)
+  const offertes = vuesOffertes(o, choisie, c, onglet === 'dossier')
+  // Celle qu'elle a choisie revient d'elle-même dès qu'il y a de quoi la remplir.
+  const e: EtatBandeau = offertes.has(choisie.montree) ? choisie : { ...choisie, montree: 'retour' }
   const aUneVue = e.fiche === null && (onglet === 'ici' || onglet === 'dossier')
   const rangees = e.fiche ? ficheOuverte(o, e, c, e.fiche) : (PANNEAUX[onglet]?.(o, e, c) ?? vueDe(o, e, c, onglet))
-  return surVerre(o, [entete(o, e, c, onglet, aUneVue ? e.montree : null), vientDeSeFaire(o, e, c), ...(rangees ?? [])], aUneVue && e.reglages.niveau === 'detail' ? DETAILLEE : PLUS_HAUTE)
+  return surVerre(o, [entete(o, e, c, onglet, aUneVue ? e.montree : null, offertes), vientDeSeFaire(o, e, c), ...(rangees ?? [])], aUneVue && e.reglages.niveau === 'detail' ? DETAILLEE : PLUS_HAUTE)
 }

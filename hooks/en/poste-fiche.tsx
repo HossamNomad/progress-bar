@@ -70,7 +70,7 @@ const detail = (o: Outils, e: EtatPoste, c: CommandesPoste, fiche: Fiche): Conte
     pile(o, [dire(o, p.nom, { taille: 'heading', graisse: 'semibold', lignes: 3 }), dire(o, etatEnMots(o, p), { couleur: COULEUR_ETAT[p.etat], lignes: 2 })], 0.4),
     enBarre(o, barreProjet(o, p)),
     gestesProjet(o, c, 'fiche', d, p, vue),
-    (p.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(p.etapes!, estFini(p)), 14),
+    (p.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(p, estFini(p)), 14),
     p.note ? dire(o, p.note, { lignes: 14 }) : null,
     pile(o, [dire(o, 'Part of', { taille: 'caption', couleur: GRIS, graisse: 'medium' }), blocDemande(o, e, c, 'fiche-demande', d)], 0.6),
   ]

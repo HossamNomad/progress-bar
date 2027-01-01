@@ -118,6 +118,11 @@ test('une branche porte l’avancée de ses demandes et sa part de la semaine', 
 
 test('un nom se lit sans son compteur ni sa parenthèse', () => {
   expect(nomNet('Barre de pilotage · 5/9 · Crédits')).toBe('Barre de pilotage')
+  // Le nom peut porter un pourcentage à la place des étapes : il part aussi, avec ce qui le suit.
+  expect(nomNet('Vitrine du café · 90 % · Une seule')).toBe('Vitrine du café')
+  expect(nomNet('Vitrine du café · 90%')).toBe('Vitrine du café')
+  // Un pourcentage qui fait partie du sujet reste.
+  expect(nomNet('Remise de 20 % sur la carte')).toBe('Remise de 20 % sur la carte')
   expect(nomNet('Vitrine du couvreur (reprise)')).toBe('Vitrine du couvreur')
   expect(nomNet('(essai)')).toBe('(essai)')
   expect(nomNet('')).toBe('Conversation sans nom')

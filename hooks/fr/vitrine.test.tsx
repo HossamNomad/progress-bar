@@ -136,16 +136,33 @@ essai('deux créations : une seule voisine ; sans image, une tuile tient la plac
   expect([source.includes('<image'), source.includes('linearGradient')]).toEqual([false, true])
 })
 
-essai('rien encore : une ligne le dit, et mène aux images du projet s’il y en a', async ($, on) => {
-  const vide = await ouvrir($, on, { registre: avec(() => []) })
-  expect(textes(await laVue(vide.monte))[0]).toMatch(/^Aucune création encore/)
-  await appuyer(vide.monte, 'vitrine-projet')
-  expect(auCentre(await laVue(vide.monte))).toBe('Vitrine ardoise')
+essai('rien créé ici : la vitrine ne s’ouvre pas vide ; dans le projet, les créations des autres y sont', async ($, on) => {
+  const { monte } = await ouvrir($, on, { registre: avec(() => []) })
+  expect([await existe(monte, 'vitrine'), await existe(monte, 'vue-galerie')]).toEqual([false, false])
+  await appuyer(monte, 'onglet-dossier')
+  expect(auCentre(await laVue(monte))).toBe('Vitrine ardoise')
 })
 
-essai('une discussion neuve, sans projet construit : la ligne seule', async ($, on) => {
+essai('des créations sans aucune image : pas d’icône pour y aller, mais « Tout voir » les ouvre', async ($, on) => {
+  const auTableau = { [`${BASE}/affichages/defaut.json`]: JSON.stringify({ disposition: 'retour' }) }
+  const nues = (siens: Livre[]) => [...siens, ...sites.slice(0, 4)].map(s => ({ ...s, apercu: undefined, versions: [] }))
+  const { monte } = await ouvrir($, on, { registre: avec(nues), fichiers: auTableau })
+  expect([await existe(monte, 'vue-retour'), await existe(monte, 'vue-galerie')]).toEqual([true, false])
+  await appuyer(monte, 'tout-voir')
+  expect([await existe(monte, 'vitrine'), await existe(monte, 'vue-galerie')]).toEqual([true, true])
+  await appuyer(monte, 'vue-retour')
+  expect(await existe(monte, 'vue-galerie')).toBe(false)
+})
+
+essai('une seule vraie image suffit à proposer la vitrine', async ($, on) => {
+  const auTableau = { [`${BASE}/affichages/defaut.json`]: JSON.stringify({ disposition: 'retour' }) }
+  const { monte } = await ouvrir($, on, { registre: avec(siens => siens.map((s, i) => ({ ...s, versions: [], apercu: i === 0 ? 'C:/a/une.png' : undefined }))), fichiers: auTableau })
+  expect(await existe(monte, 'vue-galerie')).toBe(true)
+})
+
+essai('une discussion neuve, sans projet construit : ni vitrine, ni icône pour y aller', async ($, on) => {
   const { monte } = await ouvrir($, on, { id: SESSIONS.neuve, contexte: contexte(SESSIONS.neuve, 'Textes de la retraite', 'verger') })
-  expect(textes(await laVue(monte))[0]).toMatch(/^Aucune création encore/)
+  expect([await existe(monte, 'vitrine'), await existe(monte, 'vue-galerie')]).toEqual([false, false])
 })
 
 essai('une image créée ici sans être au suivi se montre et s’ouvre', async ($, on) => {

@@ -3,6 +3,7 @@
 import type { Avis } from '../../types'
 import { LARGEUR_FICHE, dire, enBoutons, fixe, souple } from './briques'
 import type { Outils } from './briques'
+import type { Ton } from './icones'
 import { LETTRE, largeurDe, lignesPour, seLitEn } from './lettres'
 import { TEINTE, corps, direNote, empile, enColonnes, enEcart, large, legende, ligneDite, pile, rang, rangGestes, tonNote } from './lignes'
 import type { LigneDite } from './lignes'
@@ -70,9 +71,9 @@ export const blocQuestion = (o: Outils, texte: string, place: number): Bloc => {
 export const reponseA = (o: Outils, mot: string, contenu: JSX.Element) =>
   rang(o, [large(o, LARGEUR_MOT, legende(o, mot)), souple(o, contenu)], { aligne: 'flex-start', ecart: 8 })
 
-export const blocReponse = (o: Outils, mot: string, texte: string, lignes: number): Bloc => ({
+export const blocReponse = (o: Outils, mot: string, texte: string, lignes: number, ton: Ton | null = null): Bloc => ({
   haut: HAUTEUR.texte * lignesDe(texte, LETTRE.corps, lignes, A_DROITE),
-  dessin: reponseA(o, mot, corps(o, texte, lignes)),
+  dessin: reponseA(o, mot, corps(o, texte, lignes, ton)),
 })
 
 // --- Des lignes, avec leur signe ou leur image ---

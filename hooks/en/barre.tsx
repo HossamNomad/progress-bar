@@ -11,8 +11,8 @@ import type { Album } from './photos'
 import type { Elements, Outils } from './briques'
 import { atelier, enteteReleve } from './atelier'
 import {
-  
   accueil,
+  agentsOntBouge,
   changerEcran,
   mesDemandes,
   mesIds,
@@ -96,6 +96,8 @@ const etatDuBandeau = (maintenant: number): EtatBandeau => {
   return {
     vue,
     contexte: su.contexte,
+    equipe: su.equipe,
+    voisines: su.voisines,
     onglet: su.ecran.onglet,
     filtre: su.ecran.filtre,
     page: su.ecran.page,
@@ -148,6 +150,7 @@ function dessinerBandeau($: Dollar, el: Elements, surface: string, props: { isWo
       app: monApp(),
       aCartes: estBureau,
       sansFiches: !estBureau || su.leger,
+      ...(estBureau && !su.leger && !su.guetEnPanne && 'Client' in el ? { guet: { ancres: [], montree: su.survol, relance: su.relance } } : {}),
       suivie: reglages().demande,
     }
     const e = etatDuBandeau(maintenant)
@@ -243,6 +246,25 @@ export async function auDessus($: Dollar, e: Parameters<Dessus>[1], next: Parame
   }
 }
 
+// La souris s'est arrêtée quelque part, ou elle est partie : la fiche suit.
+export function auSurvol($: Dollar, e: { data?: unknown }) {
+  const { survol, relance } = (e.data ?? {}) as { survol?: unknown; relance?: unknown }
+  if (typeof survol === 'string' && (survol !== su.survol || relance === true)) {
+    su.survol = survol
+    if (relance === true) su.relance = 1 - su.relance
+    redessiner($)
+  }
+  return {}
+}
+
+// Sans guetteur, les fiches s'ouvrent comme avant, dès que la souris les touche.
+export function guetteurEnPanne() {
+  su.guetEnPanne = true
+  su.survol = null
+}
+
+export { agentsOntBouge }
+
 // La liste de tâches de la conversation, suivie à chaque mise à jour. L'appel passe toujours, quoi qu'il arrive ici.
 export async function suivreLePlan($: Dollar, e: Parameters<Appel>[1], next: Parameters<Appel>[2]) {
   const resultat = await next(e)
@@ -284,6 +306,7 @@ export function auMessage($: Dollar, e: Parameters<Hook<'prompt.submit'>>[1], ne
 export async function enFinDeTour($: Dollar, e: Parameters<Hook<'turn.complete'>>[1], next: Parameters<Hook<'turn.complete'>>[2]) {
   const { dit } = su
   const resultat = await next(e)
+  if (e.agentId !== undefined) agentsOntBouge()
   if (e.agentId === undefined) {
     if (e.reason === 'answer') su.plan = finirTour(su.plan)
     su.travaille = false
@@ -303,7 +326,7 @@ export async function auDepart($: Dollar, e: Parameters<Hook<'session.start'>>[1
   void preparer($).then(() => redessiner($), () => undefined)
   await $.command.register({
     name: 'progress',
-    description: 'Opens the dashboard, or sets the bar: less, more, line, essential, all, detail, board, list, kanban, previews, chats, conversation, project, everything, settings, reset',
+    description: 'Opens the dashboard, or sets the bar: less, more, line, essential, all, detail, board, list, kanban, previews, chats, team, conversation, project, everything, settings, reset',
   }).catch(() => undefined)
   // Sans la commande ou sans l’outil, la barre suit quand même la liste de tâches et les messages.
   await declarerOutil($).catch(() => undefined)

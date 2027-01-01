@@ -134,7 +134,7 @@ const barreRepartie = (o: Outils, e: EtatBandeau, parts: Part[], largeur: number
           </Box>,
           () =>
             feuille(o, p.mot, p.ton === 'bien' ? 'Cette semaine' : `${Math.round(faite)} % en moyenne`, [
-              ...siennes.slice(0, NOMS_AU_SURVOL).map(d => rang(o, [souple(o, corps(o, nomCourt(d.titre))), fixe(o, legende(o, `${pourcent(d)} %`, p.ton))])),
+              ...siennes.slice(0, NOMS_AU_SURVOL).map((d, i) => rang(o, [souple(o, corps(o, nomsDe(siennes)[i] ?? d.titre)), fixe(o, legende(o, `${pourcent(d)} %`, p.ton))])),
               siennes.length > NOMS_AU_SURVOL && legende(o, `+ ${accorder(siennes.length - NOMS_AU_SURVOL, 'autre', 'autres')}`),
             ]),
           { width: enColonnes(l), flexShrink: 1 },
@@ -180,12 +180,10 @@ const agirSur = (o: Outils, e: EtatBandeau, c: CommandesBandeau, x: Priorite, cl
   return bouton(o, cle, gesteDemande(d).verbe, () => c.gesteDemande(d), estPlein && (attendToi(d) || 'borde'))
 }
 
-// Ce qu'une demande construit, en une image : son premier livrable montrable, sinon l'icône de ce qu'elle fait ; rien encore, une discussion.
-const timbreDe = (o: Outils, d: Demande) => {
-  const [premier] = siens(d)
-  const vu = siens(d).find(p => p.apercu)
-  const icone: Icone = vu ? iconeDe(vu) : premier ? iconeDe(premier) : 'discussions'
-  return timbre(o, vu?.apercu, icone)
+// Ce qu'une demande construit, en une image : son premier livrable montrable, sinon le signe de ce qu'elle réclame.
+const timbreDe = (o: Outils, e: EtatBandeau, d: Demande) => {
+  const { ton } = etatDemande(d, e.aToi)
+  return timbre(o, siens(d).find(p => p.apercu)?.apercu, SIGNES[ton] ?? 'suite', ton)
 }
 
 // --- La fiche d'une demande : ses étapes, ce qu'elle construit, y aller ou la suivre d'ici ---
@@ -204,7 +202,7 @@ const ficheDemande = (o: Outils, e: EtatBandeau, c: CommandesBandeau, d: Demande
   const estSuivie = e.vue.tete?.id === d.id
   const estIci = estDIci(o, e, d)
   return feuille(o, d.titre, [etat.mot, `${pourcent(d)} %`, discussionDe(o, e, d), depuis(d, o.maintenant)].filter(Boolean).join(' · '), [
-    (d.etapes ?? []).length > 0 && empile(o, resumerEtapes(segmentsEtapes(d.etapes ?? []), 5).map(x => ligneEtape(o, LARGEUR_FICHE, PASTILLES[x.etat] ?? 'avenir', x.texte)), 4),
+    (d.etapes ?? []).length > 0 && empile(o, resumerEtapes(segmentsEtapes(d), 5).map(x => ligneEtape(o, LARGEUR_FICHE, PASTILLES[x.etat] ?? 'avenir', x.texte)), 4),
     vus.length > 0 &&
       rang(
         o,
@@ -319,7 +317,7 @@ const avancement = (o: Outils, d: Demande, etat: EtatDemande, avecJauge: boolean
 
 const ligneDemande = (o: Outils, e: EtatBandeau, c: CommandesBandeau, d: Demande, i: number, nom: string, px: number, estSerree: boolean) => {
   const etat = etatDemande(d, e.aToi)
-  const signe = !estSerree && e.reglages.blocs.images && fixe(o, timbreDe(o, d))
+  const signe = !estSerree && e.reglages.blocs.images && fixe(o, timbreDe(o, e, d))
   const avecJauge = px >= PLACE_POUR_JAUGE
   const place = px - (avecJauge ? JAUGE + 8 : 15) - (12 + POUR_CENT) - (signe ? TIMBRE.largeur + 12 : 0)
   const dit = estSerree ? corps(o, tenir(nom, place)) : pile(o, [corps(o, tenir(nom, place)), ligneGrise(o, place, [{ texte: etat.mot, ton: etat.ton }, { texte: discussionDe(o, e, d), cede: true }, { texte: depuis(d, o.maintenant), enPlus: true }])], 0)
@@ -334,10 +332,15 @@ const ligneDemande = (o: Outils, e: EtatBandeau, c: CommandesBandeau, d: Demande
   )
 }
 
-// Le début du titre suffit, sauf quand deux demandes commencent pareil.
+// Le début du titre suffit ; quand deux demandes commencent pareil, c'est la suite qui les distingue.
+const suiteDe = (titre: string) => {
+  const suite = nomNet(titre).split(/\s+:\s+/).slice(1).join(' : ')
+  return suite.length >= 9 || /\S\s+\S/.test(suite) ? suite.charAt(0).toUpperCase() + suite.slice(1) : ''
+}
 const nomsDe = (demandes: Demande[]) => {
-  const courts = demandes.map(d => nomCourt(d.titre))
-  return demandes.map((d, i) => (courts.filter(n => n === courts[i]).length > 1 ? nomNet(d.titre) : (courts[i] ?? d.titre)))
+  const [courts, suites] = [demandes.map(d => nomCourt(d.titre)), demandes.map(d => suiteDe(d.titre))]
+  const estSeul = (noms: string[], i: number) => noms[i] !== '' && noms.filter(n => n === noms[i]).length === 1
+  return demandes.map((d, i) => (estSeul(courts, i) ? courts[i]! : estSeul(suites, i) ? suites[i]! : nomNet(d.titre)))
 }
 
 const demandes = (o: Outils, e: EtatBandeau, c: CommandesBandeau, autres: Demande[], px: number, max: number) => {
@@ -352,7 +355,7 @@ const demandes = (o: Outils, e: EtatBandeau, c: CommandesBandeau, autres: Demand
       'Aussi en cours',
       autres.slice(max).map((d, i) => {
         const etat = etatDemande(d, e.aToi)
-        return { cle: `demande-${max + i}`, nom: noms[max + i] ?? d.titre, signe: timbreDe(o, d), bout: rang(o, [legende(o, `${pourcent(d)} %`), point(o, etat.ton, etat.estCreux)]), regarder: () => montrer(o, e, c, d) }
+        return { cle: `demande-${max + i}`, nom: noms[max + i] ?? d.titre, signe: timbreDe(o, e, d), bout: rang(o, [legende(o, `${pourcent(d)} %`), point(o, etat.ton, etat.estCreux)]), regarder: () => montrer(o, e, c, d) }
       }),
     )
   return empile(

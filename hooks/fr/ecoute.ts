@@ -1,7 +1,7 @@
 // Écouter la conversation : la demande qui part, la réponse qui arrive, et ce qu'on en garde.
 import type { EngineInterface as Dollar } from 'claude-code'
 import { RETOURS, ecrireDUnCoup, lireMessages, nomsDIci, redessiner, su, vueDuMoment } from './etat'
-import { LONGUEUR_UTILE, REPRENDRE, aDemander, dansSesMots, dernierEchange, empreinte, lireReponse, lireResume } from './retours'
+import { ARRETS, LONGUEUR_UTILE, aDemander, couper, dansSesMots, dernierEchange, empreinte, estMince, lireReponse, lireResume } from './retours'
 import type { Reponse } from './retours'
 
 // Une demande part : ce qui ressortait de la réponse d'avant n'a plus à être là.
@@ -24,11 +24,6 @@ function garder($: Dollar, id: string, r: Reponse) {
   return ecriture
 }
 
-const ARRETS = {
-  aborted: { verdict: 'pause', resultat: 'Tu as arrêté Claude en route' },
-  error: { verdict: 'bloque', resultat: 'Réponse coupée avant la fin' },
-} as const
-
 // Le tour est fini : sa réponse se lit tout de suite, à la règle. Le petit modèle vient après, quand la vue l'a montrée.
 // « dit » est la demande retenue avant toute attente : une autre, partie entre-temps, n'est pas celle à laquelle on répond.
 export async function noterReponse($: Dollar, fin: { reason: string; answer: string; durationMs?: number }, dit: typeof su.dit) {
@@ -40,17 +35,12 @@ export async function noterReponse($: Dollar, fin: { reason: string; answer: str
   const lu = demande && dernier && empreinte(dernier.demande) !== empreinte(demande) ? null : dernier
   const arret = fin.reason === 'aborted' || fin.reason === 'error' ? ARRETS[fin.reason] : null
   if ((!lu && !arret) || su.conversation !== id || su.dit !== dit) return
+  // Rien de nouveau n'a été demandé : l'application a relancé Claude d'elle-même, parce qu'un agent a fini ou qu'une autre conversation a écrit.
+  const estAuto = dit === su.repondu
+  su.repondu = dit
+  if (estAuto && !arret && su.reponse && su.reponse.par !== 'arret' && estMince(lu?.texte ?? '')) return
   const lue = lireReponse(demande || lu?.demande || '', lu?.texte ?? '', nomsDIci())
-  const r: Reponse = {
-    ...lue,
-    le,
-    demandeLe: dit?.le ?? null,
-    dureeMs: fin.durationMs ?? null,
-    // Arrêtée en route : ce qui était déjà écrit reste, mais plus rien n'avance sans un mot, et rien n'est à choisir.
-    ...(arret
-      ? { verdict: arret.verdict, question: '', options: [], forme: lue.forme === 'choix' ? 'points' : lue.forme, resultat: lue.resultat || arret.resultat, suites: [REPRENDRE], par: 'arret' as const }
-      : {}),
-  }
+  const r: Reponse = { ...(arret ? couper(lue, arret) : lue), le, demandeLe: dit?.le ?? null, dureeMs: fin.durationMs ?? null }
   su.echange = lu
   su.reponse = r
   await garder($, id, r)

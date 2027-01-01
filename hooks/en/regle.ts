@@ -31,7 +31,7 @@ import type {
 
 const JALONS: Record<string, number> = { 'a-faire': 0, 'en-cours': 1, developpe: 2, deploye: 3, fait: 3 }
 const borner = (v: number) => Math.max(0, Math.min(100, Math.round(v)))
-const estNombre = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+export const estNombre = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const moyenne = (valeurs: number[]) =>
   valeurs.length ? Math.round(valeurs.reduce((s, v) => s + v, 0) / valeurs.length) : 0
 
@@ -74,19 +74,33 @@ export const estConversation = (app?: string | null): app is string => /^local_[
 
 // --- Le registre, relu sans confiance : une entrée abîmée ne doit jamais éteindre le bandeau ---
 
-const phrase = (v: unknown, max = 240) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
-const objet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const liste = (v: unknown) => (Array.isArray(v) ? v.filter(objet) : [])
+export const phrase = (v: unknown, max = 240) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+export const objet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const liste = (v: unknown) => (Array.isArray(v) ? v.filter(objet) : [])
+
+// Deux écritures du même nom : apostrophe droite ou courbe, accents, majuscules, espaces.
+export const memeNom = (a: string, b: string) => cleDuNom(a) === cleDuNom(b)
+const cleDuNom = (nom: string) => sansAccents(nom).replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim()
+
+// La même étape inscrite deux fois n'en fait qu'une, à sa première place ; faite d'un côté, elle est faite.
+const fondre = (etapes: Etape[]): Etape[] =>
+  etapes.flatMap((e, i) => {
+    const jumelles = etapes.filter(x => memeNom(x.nom, e.nom))
+    if (jumelles.length === 1) return [e]
+    return etapes.findIndex(x => memeNom(x.nom, e.nom)) === i ? [{ ...(jumelles.find(x => x.fait) ?? e), nom: e.nom }] : []
+  })
 
 const lireEtapes = (v: unknown): Etape[] =>
-  liste(v)
-    .map(e => ({
-      nom: phrase(e.nom),
-      fait: e.fait === true,
-      ...(estNombre(e.pct) ? { pct: e.pct } : {}),
-      ...(phrase(e.le) ? { le: phrase(e.le) } : {}),
-    }))
-    .filter(e => e.nom !== '')
+  fondre(
+    liste(v)
+      .map(e => ({
+        nom: phrase(e.nom),
+        fait: e.fait === true,
+        ...(estNombre(e.pct) ? { pct: e.pct } : {}),
+        ...(phrase(e.le) ? { le: phrase(e.le) } : {}),
+      }))
+      .filter(e => e.nom !== ''),
+  )
 
 const ATTENDUS: Attendu[] = ['toi', 'claude', 'tiers', 'rien']
 const GENRES_VUES: GenreVues[] = ['page', 'film', 'images']
@@ -147,12 +161,19 @@ const lireAvis = (v: unknown): { avis?: Avis } => {
   }
 }
 
+// Un refus écrit seulement dans la note (« Refusée le 24/12 : … ») en est un : ce qui a été écarté n'est plus à décider. Une version en ligne le reste.
+const REFUS_NOTE = /^\s*(REFUS[ÉE]E?|[ÉE]CART[ÉE]E?)(?![\p{L}])/iu
+const etatDit = (p: Record<string, unknown>): EtatProjet => {
+  const etat = lireEtat(p.etat)
+  return etat !== 'deploye' && etat !== 'fait' && REFUS_NOTE.test(phrase(p.note, 600)) ? 'refuse' : etat
+}
+
 // Un refus écrit avant ce champ n'a que sa note, sa date et son jalon : il se recompose d'eux, et la barre sait toujours le dire.
 const lireRefus = (p: Record<string, unknown>): { refus?: Refus } => {
-  if (p.etat !== 'refuse') return {}
+  if (etatDit(p) !== 'refuse') return {}
   const r: Record<string, unknown> = objet(p.refus) ? p.refus : { raison: p.note }
   const raison = phrase(r.raison, 600)
-  const avant = lireEtat(r.avant ?? p.avant)
+  const avant = lireEtat(r.avant ?? p.avant ?? p.etat)
   return { refus: { le: phrase(r.le) || phrase(p.etatLe) || phrase(p.maj), ...(raison ? { raison } : {}), avant: avant === 'refuse' ? 'en-cours' : avant } }
 }
 
@@ -160,7 +181,7 @@ const lireProjets = (v: unknown): Projet[] =>
   liste(v)
     .map(p => ({
       nom: phrase(p.nom),
-      etat: lireEtat(p.etat),
+      etat: etatDit(p),
       ...(p.avant === undefined ? {} : { avant: lireEtat(p.avant) }),
       ...(p.de === undefined ? {} : { de: lireEtat(p.de) }),
       ...(phrase(p.etatLe) ? { etatLe: phrase(p.etatLe) } : {}),
@@ -384,14 +405,18 @@ export const compteDossier = (v: VueDossier, court = false) =>
 // --- Les barres découpées ---
 
 export type EtatSegment = EtatEtape | 'developpe' | 'bloque'
-export type Segment = { nom: string; etat: EtatSegment; part: number } // part remplie, de 0 à 100
+// part : ce qui est rempli, de 0 à 100. attend : l'étape en cours est à la personne, « ton accord ».
+export type Segment = { nom: string; etat: EtatSegment; part: number; attend?: true }
 
-export const segmentsEtapes = (etapes: Etape[], fini = false): Segment[] => {
+export const segmentsEtapes = (x: { etapes?: Etape[]; attend?: Attendu; statut?: string; note?: string }, fini = false): Segment[] => {
+  const etapes = x.etapes ?? []
   const courante = fini ? -1 : etapes.findIndex(e => !e.fait)
+  // Un travail arrêté, ou qui attend quelqu'un d'autre, ne demande rien à la personne, quels que soient les mots de l'étape.
+  const estASoi = !estArretee(x) && (!x.attend || x.attend === 'toi')
   return etapes.map((e, i) => {
     if (fini || e.fait) return { nom: e.nom, etat: 'fait', part: 100 }
     const part = pourcentEtape(e)
-    return { nom: e.nom, etat: i === courante || part > 0 ? 'en-cours' : 'a-faire', part }
+    return { nom: e.nom, etat: i === courante || part > 0 ? 'en-cours' : 'a-faire', part, ...(i === courante && estASoi && ditAToi(e.nom) ? { attend: true as const } : {}) }
   })
 }
 
@@ -413,7 +438,7 @@ export const segmentsProjet = (p: Projet): Segment[] | null => {
   if (estRefuse(p)) return [{ nom: LIBELLES.refuse, etat: 'a-faire', part: 0 }]
   const fini = p.etat === 'deploye' || p.etat === 'fait'
   if (p.etapes?.length) {
-    return segmentsEtapes(p.etapes, fini).map(s => {
+    return segmentsEtapes(p, fini).map(s => {
       if (p.etat === 'bloque' && s.etat === 'en-cours') return { ...s, etat: 'bloque' }
       // Développé mais pas en ligne : la barre garde la couleur de cet état, le vert reste à ce qui est fini.
       if (p.etat === 'developpe' && s.etat === 'fait') return { ...s, etat: 'developpe' }
@@ -430,10 +455,13 @@ export const segmentsProjet = (p: Projet): Segment[] | null => {
   }))
 }
 
+// Le morceau d'une création, quand elle compte comme une étape.
+export const segmentDuProjet = (p: Projet, fini = false): Segment => ({ nom: p.nom, etat: fini ? 'fait' : segmentDe(p.etat), part: fini ? 100 : pourcentProjet(p), ...(!fini && attendToi(p) ? { attend: true as const } : {}) })
+
 // Les étapes d'une demande, puis ceux de ses sous-projets qu'on lui donne : la vue d'une discussion ne passe que les siens.
 export const segmentsDe = (d: Demande, projets: Projet[] | undefined): Segment[] => {
   const fini = estFinie(d)
-  return [...segmentsEtapes(d.etapes ?? [], fini), ...gardes(projets).map((p): Segment => ({ nom: p.nom, etat: fini ? 'fait' : segmentDe(p.etat), part: fini ? 100 : pourcentProjet(p) }))]
+  return [...segmentsEtapes(d, fini), ...gardes(projets).map(p => segmentDuProjet(p, fini))]
 }
 
 // La barre d'une demande : ses étapes puis ses sous-projets, comme dans son % ; null : barre continue au % donné à la main.
@@ -442,6 +470,9 @@ export const segmentsDemande = (d: Demande): Segment[] | null => {
   const tous = segmentsDe(d, d.projets)
   return tous.length > 0 ? tous : null
 }
+
+/** Ce qui dépend de la personne se dit « À toi » partout, jamais « en cours » ni « prêt ». Un blocage reste « bloqué » : c'est lui qu'il faut voir. */
+export const estAToi = (s: Segment) => s.attend === true && s.etat !== 'fait' && s.etat !== 'bloque'
 
 // Du plus avancé au moins avancé : la barre se lit d'un trait, ce qui est fait puis ce qui reste.
 const DU_FAIT_AU_RESTE: EtatSegment[] = ['fait', 'developpe', 'en-cours', 'bloque', 'a-faire']
@@ -526,10 +557,16 @@ const MOTS_A_TOI =
 
 // Ce qui est cité n'attend personne : « À toi » est aussi le nom d'une vue.
 const CITATIONS = /«[^»]*»|“[^”]*”|"[^"]*"/gu
+const ditAToi = (texte: string) => MOTS_A_TOI.test(texte.replace(CITATIONS, ' '))
 
-export const attendToi = (x: { attend?: Attendu; note?: string; etat?: EtatProjet }) =>
+// L'étape en cours le dit parfois d'elle-même : « ton accord ». Déclarée par la demande, elle est sûre, à la différence d'une note.
+export const etapeAToi = (x: { attend?: Attendu; etapes?: Etape[] }) => !x.attend && ditAToi(x.etapes?.find(s => !s.fait)?.nom ?? '')
+
+export const attendToi = (x: { attend?: Attendu; note?: string; etat?: EtatProjet; etapes?: Etape[] }) =>
   !estRefuse(x) &&
-  (x.attend ? x.attend === 'toi' : x.etat !== 'deploye' && x.etat !== 'fait' && MOTS_A_TOI.test((x.note ?? '').replace(CITATIONS, ' ')))
+  (x.attend
+    ? x.attend === 'toi'
+    : x.etat !== 'deploye' && x.etat !== 'fait' && (etapeAToi(x) || ditAToi(x.note ?? '')))
 
 const JOUR = 24 * 3600 * 1000
 
@@ -756,7 +793,7 @@ export const PORTEES: Portee[] = ['conversation', 'projet', 'tous']
 export const NIVEAUX: Niveau[] = ['ligne', 'essentiel', 'tout', 'detail']
 export const FONDS: Fond[] = ['transparent', 'plein']
 export const BLOCS: Bloc[] = ['etapes', 'images', 'impact', 'demandes', 'atoi']
-export const DISPOSITIONS: Disposition[] = ['retour', 'parcours', 'carte', 'galerie', 'liste', 'kanban']
+export const DISPOSITIONS: Disposition[] = ['retour', 'parcours', 'carte', 'galerie', 'liste', 'kanban', 'equipe']
 
 export type Reglages = {
   portee: Portee
@@ -828,7 +865,7 @@ export const doser = (niveau: Niveau, pas: 1 | -1): Niveau =>
 
 export const MOTS_PORTEE: Record<Portee, string> = { conversation: 'This conversation', projet: 'With its project', tous: 'All my projects' }
 export const MOTS_NIVEAU: Record<Niveau, string> = { ligne: 'One line', essentiel: 'Essential', tout: 'Normal', detail: 'Detailed' }
-export const MOTS_DISPOSITION: Record<Disposition, string> = { retour: 'Board', parcours: 'Board', carte: 'Chats', galerie: 'Previews', liste: 'List', kanban: 'Kanban' }
+export const MOTS_DISPOSITION: Record<Disposition, string> = { retour: 'Board', parcours: 'Board', carte: 'Chats', galerie: 'Previews', liste: 'List', kanban: 'Kanban', equipe: 'Team' }
 export const MOTS_BLOC: Record<Bloc, string> = { etapes: 'Steps', images: 'Images', impact: 'Impact', demandes: 'Other tasks', atoi: 'Your turn' }
 
 // « /progress moins », « /progress projet » : la barre se règle aussi au clavier. Tout autre mot se cherche dans le tableau de bord.
@@ -846,6 +883,7 @@ const DITS: [string[], Changement][] = [
   [['kanban', 'colonnes', 'en colonnes', 'columns'], { disposition: 'kanban' }],
   [['parcours', 'route', 'road'], { disposition: 'parcours' }],
   [['discussions', 'chats', 'carte', 'carte mentale', 'map'], { disposition: 'carte' }],
+  [['equipe', 'equipes', 'agents', 'sous-agents', 'team', 'subagents'], { disposition: 'equipe' }],
   [['apercus', 'galerie', 'images', 'creations', 'vitrine', 'previews', 'gallery', 'showcase'], { disposition: 'galerie' }],
 ]
 export const lireOrdre = (dit: string, niveau: Niveau): Ordre | null => {
@@ -1100,13 +1138,20 @@ export const lireContexte = (brut: unknown): Contexte | null => {
 
 // --- Ce que toutes les conversations partagent ---
 
+// Une conversation dont le programme s'est fermé ne demande rien : le message de la machine se traduit, et la suite est de la relancer.
+export const ARRETEE_SEULE = 'It stopped on its own'
+const PROGRAMME_FERME = /exited with code|process exited/i
+// Une question se relit plusieurs fois : déjà traduite, elle reste comme elle est.
+export const direErreur = (texte: string) =>
+  texte.startsWith(ARRETEE_SEULE) ? texte : `${ARRETEE_SEULE}: ${texte === '' || PROGRAMME_FERME.test(texte) ? 'the program closed.' : texte}`
+
 const lireQuestions = (v: unknown): Question[] =>
   liste(v)
     .map(q => ({
       app: phrase(q.app ?? q.id),
       titre: phrase(q.titre),
       projet: phrase(q.projet),
-      texte: enClair(phrase(q.texte ?? q.question, 500)),
+      texte: q.type === 'erreur' ? direErreur(phrase(q.texte ?? q.question, 400)) : enClair(phrase(q.texte ?? q.question, 500)),
       depuis: estNombre(q.depuis) ? q.depuis : 0,
       type: phrase(q.type),
     }))

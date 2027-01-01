@@ -11,7 +11,7 @@ import { PART_LOURDE, partDe } from './gps'
 import type { Ton } from './icones'
 import { LETTRE, largeurDe, motsEntiers, motsQuiTiennent as auMot, phraseQuiTient } from './lettres'
 import { attendu } from './phrases'
-import { accorder, attendToi, dossierDe, enClair, estArretee, estFinie, estOuverte, etapeCourante, gardes, ilYa, pourcent } from './regle'
+import { accorder, attendToi, dossierDe, enClair, estArretee, estFinie, estOuverte, etapeAToi, etapeCourante, gardes, ilYa, pourcent } from './regle'
 
 // --- L'état, en un mot et une couleur ---
 
@@ -38,9 +38,9 @@ const etatDemande = (d: Demande, estAttendue: boolean): Etat => {
   if (siens.some(p => p.etat === 'bloque')) return BLOQUE
   return estAttendue || siens.some(attendToi) ? A_TOI : EN_COURS
 }
-// Pour celles d'ici, seule compte une attente déclarée : devinée dans une note, elle se trompe parfois, et un trait ambre doit
-// toujours mener à une vraie question.
-const etatDUneSienne = (d: Demande) => etatDemande(d, d.attend === 'toi')
+// Pour celles d'ici, seule compte une attente déclarée, par la demande ou par son étape en cours : devinée dans une note, elle
+// se trompe parfois, et un trait ambre doit toujours mener à une vraie question.
+const etatDUneSienne = (d: Demande) => etatDemande(d, d.attend === 'toi' || etapeAToi(d))
 
 const etatDecision = (d: Decision) => (d.genre === 'blocage' ? BLOQUE : A_TOI)
 const porteur = (d: Decision): Noeud | null => ('de' in d ? d.de : null)
@@ -87,7 +87,7 @@ const imagesDAbord = (a: Livrable, b: Livrable) => Number(Boolean(b.projet.aperc
 export const livrablesDe = (demandes: Demande[]): Livrable[] =>
   demandes.flatMap(demande => sesLivrables(demande).map(projet => ({ demande, projet, avis: projet.avis ?? null, estNeuf: false }))).sort(imagesDAbord)
 
-const siennesDe = (e: EtatBandeau) => demandesDIci(e.vue).filter(d => !(e.vue.estSuivie && d === e.vue.tete))
+export const siennesDe = (e: EtatBandeau) => demandesDIci(e.vue).filter(d => !(e.vue.estSuivie && d === e.vue.tete))
 // Ses livrables à elle : ni ceux du travail qu'elle suit ailleurs, ni ceux d'un autre projet.
 export const livrablesDIciSeuls = (e: EtatBandeau): Livrable[] => {
   const siennes = siennesDe(e)
@@ -312,7 +312,7 @@ const RAYON = 6
 const GRIS_FIN = '#80808055'
 // Les deux teintes des icônes, de jour et de nuit. Le tracé se découvre une fois, de gauche à droite.
 const STYLE =
-  ':root{--toi:#C77700;--mal:#C93A3A}@media (prefers-color-scheme:dark){:root{--toi:#EBA63A;--mal:#F08A8A}}' +
+  ':root{--toi:#B4761B;--mal:#C0504F}@media (prefers-color-scheme:dark){:root{--toi:#DDB069;--mal:#E39A99}}' +
   '.t{animation:t .4s cubic-bezier(.2,.8,.2,1) backwards}@keyframes t{from{clip-path:inset(0 100% 0 0)}}'
 
 // Un trait se pose au milieu d'un pixel : à cheval sur deux, il deviendrait gris et large.
@@ -349,6 +349,26 @@ const dessiner = (l: number, haut: number, bouts: Bout[], chemin: (b: Bout) => s
 export const traitsDeCote = (l: number, haut: number, bouts: Bout[]) => dessiner(l, haut, bouts, deCote(l, haut / 2))
 // En étroit : le tronc descend de la carte du dessus.
 export const traitsDEnHaut = (x: number, l: number, haut: number, bouts: Bout[]) => dessiner(l, haut, bouts, dEnHaut(x, l))
+
+// D'une étape à la suivante : tout ce qui finit à gauche se rejoint sur un tronc, puis repart vers chaque ligne de droite. Un seul
+// tracé, pour la même raison.
+const AIR = 5 // la durée écrite à gauche ne touche pas le trait
+export const traitsEntre = (l: number, haut: number, gauches: number[], droites: Bout[]) => {
+  const [x, m] = [net(l / 2 + AIR / 2), net(haut / 2)]
+  const entre = (depart: number) => {
+    const a = net(depart)
+    if (a === m) return `M${AIR} ${a}H${x}`
+    const r = Math.min(RAYON, Math.abs(m - a))
+    return `M${AIR} ${a}H${n2(x - r)}Q${x} ${a} ${x} ${n2(a + Math.sign(m - a) * r)}V${m}`
+  }
+  const sort = (b: Bout) => {
+    const y = net(b.y)
+    if (y === m) return `M${x} ${m}${fin(x, l, b.arret)}`
+    const r = Math.min(RAYON, Math.abs(y - m))
+    return `M${x} ${m}V${n2(y - Math.sign(y - m) * r)}Q${x} ${y} ${n2(x + r)} ${y}${fin(x + r, l, b.arret)}`
+  }
+  return svg(l, haut, `<g class="t"><path d="${[...gauches.map(entre), ...droites.map(sort)].join('')}" fill="none" stroke="${GRIS_FIN}" stroke-width="1.25"/></g>`, STYLE)
+}
 
 // --- « Nouvelle discussion ? » ---
 

@@ -73,8 +73,8 @@ const phrases = (s: string) =>
     .filter(Boolean)
 
 const sansPoint = (s: string) => s.replace(/[\s.:;,!]+$/, '')
-// Un nom de fichier garde sa casse.
-const majuscule = (s: string) => (/^\S*[/._]/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1))
+// Un nom de fichier garde sa casse ; « aucune. » finit une phrase, ce n'en est pas un.
+const majuscule = (s: string) => (/^\S*(?:[/_]|\.\S)/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1))
 
 // Un mot entier, accents compris : « \b » croit voir une fin de mot devant chaque « é ».
 const entier = (liste: string, options = 'iu') => new RegExp(`(?<![\\p{L}\\d])(?:${liste})(?![\\p{L}\\d])`, options)
@@ -89,6 +89,12 @@ const LIGNES: [Bloc['genre'], RegExp][] = [
 // Une ligne toute en gras, sans point : un titre qui ne dit pas son nom.
 const EN_GRAS = /^\s*(?:\*\*|__)([^*_]+[^*_.!?])(?:\*\*|__)\s*:?\s*$/
 const estListe = (b: Bloc) => b.genre === 'puce' || b.genre === 'numero'
+
+// Une ligne de tableau se lit comme une puce : sa première case nomme, les autres disent.
+const enPuce = (cellules: string[]) => {
+  const [tete = '', ...suite] = cellules.filter(Boolean)
+  return `**${tete.replace(/\*\*|__/g, '')}**${suite.length > 0 ? ` : ${suite.join(', ')}` : ''}`
+}
 
 const lireLigne = (ligne: string): Pick<Bloc, 'genre' | 'brut'> | null => {
   for (const [genre, forme] of LIGNES) {
@@ -113,7 +119,7 @@ const blocsDe = (texte: string): Bloc[] => {
     if (cellules) {
       estOuvert = false
       const estEntete = /^\s*\|[\s:|-]+\|\s*$/.test(lignes[i + 1] ?? '')
-      if (!estEntete && !cellules.every(c => /^[\s:-]*$/.test(c))) ajouter('puce', `**${cellules[0]}** : ${cellules.slice(1).join(', ')}`)
+      if (!estEntete && !cellules.every(c => /^[\s:-]*$/.test(c))) ajouter('puce', enPuce(cellules))
       return
     }
     const lu = lireLigne(ligne)
@@ -170,6 +176,7 @@ const ENTREES: [RegExp, string][] = [
   [/^(?:mieux vaut|il vaut mieux|il (?:faut|faudrait)(?: (?:encore|aussi|donc|juste|seulement))?|je te (?:conseille|recommande|propose) de) /i, ''],
   [/^je (?:ne peux pas|n'ai pas pu|n'arrive pas à) (?=[aeiouyéèêh])/i, "impossible d'"],
   [/^je (?:ne peux pas|n'ai pas pu|n'arrive pas à) /i, 'impossible de '],
+  [/^(?:je (?:(?:te|vous|lui|leur) )?(?:signale|précise|rappelle|indique|confirme)|(?:j'|je (?:t'|vous |lui |leur |l'))(?:ai|avais) (?:(?:aussi|bien|déjà|également) )?(?:signalé|précisé|rappelé|indiqué|confirmé|dit|expliqué|annoncé)|à noter|sache) (?:(?:aussi|également|bien) )?(?:que,? |qu')/i, ''],
   [/^(?:elle|il|ça|cela) (?:a coûté|coûte) /i, 'coût\u00a0:\u00a0'],
   [/^il (?:me |te |nous |en )?reste (?=\d)/i, 'reste '],
   [/^il (?:me |te |nous |lui )?manque (?:(?:encore|toujours|juste|aussi) )?(?:(?:le|la|les|des) |l')?/i, 'manque\u00a0:\u00a0'], // soudé : la coupe ne tombe pas juste après
@@ -180,8 +187,9 @@ const sansEntree = (s: string): string => {
 }
 
 // Ce qui ne se sépare pas : une citation, « côte à côte », « 0 et 1 », « 20 sur 20 », « 8 h 30 », « mise en ligne », « tout le monde », « savoir si ».
+// Mais « le 14/12 à 18 h 08 » peut s'arrêter au jour.
 const SOUDES =
-  /«[^»]*»|(?<![\p{L}\d])(\p{L}+) (?:à|par) \1(?![\p{L}\d])|"[^"]*"|\d+(?: (?:et|ou|à|sur|h) \d+)+|\d(?: \d{3})+(?!\d)|\d (?:h|s|min|px|Go|Mo|Ko|km|fois|%|€|\$|฿)(?![\p{L}\d'])|(?:re)?mise? (?:en|à) \p{L}+|(?:prise?|prend) en charge|mots? de passe|coups? d'œil|tout (?:de|en|au|à) \p{L}+|tou(?:te?s?|s) (?:le|la|les|ce|cet|cette|ces|mon|ma|mes|ton|ta|tes|son|sa|ses|nos|vos|notre|votre|leurs?) \p{L}+|en train de|à rien|quand même|(?<![\p{L}\d])(?:savoir|sais|sait|voir|vérifi\p{L}+|demand\p{L}+|dire|regard\p{L}+|\p{L}+-moi|même|comme) (?:si(?= )|s'ils?(?= ))/giu
+  /«[^»]*»|(?<![\p{L}\d])(\p{L}+) (?:à|par) \1(?![\p{L}\d])|"[^"]*"|(?<!\d)(?!(?<=\/)\d+ à \d+ h)\d+(?: (?:et|ou|à|sur|h) \d+)+|\d(?: \d{3})+(?!\d)|\d (?:h|s|min|px|Go|Mo|Ko|km|fois|%|€|\$|฿)(?![\p{L}\d'])|(?:re)?mise? (?:en|à) \p{L}+|(?:prise?|prend) en charge|mots? de passe|coups? d'œil|tout (?:de|en|au|à) \p{L}+|tou(?:te?s?|s) (?:le|la|les|ce|cet|cette|ces|mon|ma|mes|ton|ta|tes|son|sa|ses|nos|vos|notre|votre|leurs?) \p{L}+|en train de|à rien|quand même|(?<![\p{L}\d])(?:savoir|sais|sait|voir|vérifi\p{L}+|demand\p{L}+|dire|regard\p{L}+|\p{L}+-moi|même|comme) (?:si(?= )|s'ils?(?= ))/giu
 // « La prise B », « les options A et C » : la lettre fait partie du nom.
 const souder = (s: string) => s.replace(SOUDES, g => g.replace(/ /g, '\u00a0')).replace(/(?<=\p{L}{3}) (?=[A-Z](?![\p{L}']))/gu, '\u00a0')
 const poser = (s: string) => majuscule(sansPoint(s.replace(/\u00a0/g, ' ')))
@@ -191,8 +199,10 @@ const ARTICLES = "le|la|les|un|une|des|du|au|aux|ce|cet|cette|ces|mon|ma|mes|ton
 const ADVERBES = 'maintenant|désormais|bien|déjà|enfin|toujours|aussi|encore|donc|tout|pas|plus|jamais|now|already|not'
 const OUVERTS =
   'est|sont|était|étaient|sera|seront|ai|as|a|ont|avons|avez|avait|va|vont|peut|peux|peuvent|doit|doivent|veut|veux|prend|prennent|met|mettent|font|donne|rend|reste|restent|devient|deviennent|semble|montre|contient|permet|évite|utilise|utilisent|vient|viennent|venait|venaient|portent|portait|portaient|is|are|was|were|has|have|will|can'
-const PETITS = `${ARTICLES}|l'|de|d'|à|en|et|ou|ni|mais|que|qu'|qui|dont|où|quand|lorsque|pour|par|sur|sous|dans|avec|sans|chez|vers|entre|depuis|dès|pendant|selon|malgré|jusqu'|jusqu'à|jusqu'au|comme|si|se|te|me|y|il|elle|ils|elles|on|je|j'|c'|tu|nous|vous|très|trop|moins|tant|alors|parce|afin|ainsi|donc|moitié|partie|plupart|besoin|envie|chaque|aucune?|\\S+-moi|quelques|plusieurs|deux|trois|quatre|celles?|celui|ceux|à cause|grâce|lors|au lieu|en raison|autour|(?<!à )(?:passer|(?:re|per)?mettre|rendre)|of|to|and|or|but|with|for|no|ne|n'`
-const SUSPENDU = new RegExp(`(?:^|[\\s'])(?:${PETITS}|(?:${OUVERTS})(?: (?:${ADVERBES}))*)$`, 'i')
+const PETITS = `${ARTICLES}|(?:je|tu|ils?|elles?|on|nous|vous|ne|te|me|le|la|les) (?:lui|leur)|l'|de|d'|à|en|et|ou|ni|mais|que|qu'|qui|dont|où|quand|lorsque|pour|par|sur|sous|dans|avec|sans|chez|vers|entre|depuis|dès|pendant|selon|malgré|jusqu'|jusqu'à|jusqu'au|comme|si|se|te|me|y|il|elle|ils|elles|on|je|j'|c'|tu|nous|vous|très|trop|moins|tant|alors|parce|afin|ainsi|donc|moitié|partie|plupart|besoin|envie|chaque|aucune?|\\S+-moi|quelques|plusieurs|deux|trois|quatre|celles?|celui|ceux|à cause|grâce|lors|au lieu|en raison|autour|(?<!à )(?:passer|(?:re|per)?mettre|rendre)|of|to|and|or|but|with|for|no|ne|n'`
+// « La dernière lecture date du 14 » : sans son jour, la phrase ne dit rien. « Fixer la date » s'arrête bien là.
+const NOM_DATE = `(?:${ARTICLES}|de|en|sans|quelle|autre|même|bonne|nouvelle|première|dernière|prochaine)`
+const SUSPENDU = new RegExp(`(?:^|[\\s'])(?:${PETITS}|(?:${OUVERTS})(?: (?:${ADVERBES}))*)$|(?<=\\S)(?<!(?:^|\\s)${NOM_DATE}) date(?:nt)?$`, 'i')
 // Sans « i » : au milieu d'une phrase, « a » est un verbe et « A » une lettre. Après « tu », « ne » ou « se », c'est toujours un verbe.
 const VERBES = `${OUVERTS}|faut|manque|manquent|marche|marchent|fonctionne|fonctionnent|existe|existent|attend|attendent|part|passe|passent|tourne|tournent|coûte|commence|démarre|dit|suffit|dépend|travaille|travaillent|arrive|arrivent|tient|tiennent|revient|ressort|sort|dure|répond|apparaît|ouvre|ouvrent|affichent|envoie|appelle|appellent|explique|indique|trouve|trouvent|remplace|remplacent|ajoute|sert|servent|vaut|valent|cherche|reçoit|reçoivent|couvre|choisit|range|rangent|garde|gardent|refuse|refusent|accepte|acceptent|suit|suivent|lit|lisent|voit|voient|écrit|écrivent|remet|remettent|perd|perdent|gagne|gagnent|bloque|bloquent|ferme|ferment|charge|chargent|occupe|occupent|échoue|échouent|\\p{L}*(?:[eidvu]|ur|tt)r(?:a|ont|ait|aient)|\\p{L}{2,}rais|works?|needs?`
 const CONJUGUE = new RegExp(`(?<![\\p{L}\\d])(?:${VERBES})(?![\\p{L}\\d])|(?<=(?:^| )(?:(?:[Jj]e|[Tt]u|[Ii]ls?|[Ee]lles?|[Oo]n|[Nn]e|se) |(?:[Jj]|[Nn]|s)'))\\p{L}{2,}`, 'u')
@@ -294,6 +304,12 @@ const premiersMots = (s: string, { mots, signes }: Taille) => motsEntiers(s, Mat
 const PHRASE_LUE = 320 // quelques mots se trouvent au début : le reste ne ferait que ralentir la lecture
 
 // La première coupe propre qui tient, de la plus fidèle à la plus brève. « … » seulement quand il n'y en a aucune.
+// « Sur grand écran, « janvier » ne répond pas » : l'ouverture situe, la suite informe, et un titre ne s'arrête pas avant elle.
+// « En cours dans le Gestionnaire, … » dit déjà où en est la chose ; « …, elles ont eu 81 » ne dit plus de qui l'on parle.
+const ETAT_EN_TETE = /^(?:en (?:cours|ligne|attente|place|panne|ordre)|à (?:faire|savoir|noter|venir|jour|toi))(?!\p{L})/iu
+const CONDITION_EN_TETE = /^(?:si|s'ils?|quand|lorsque|dès|une fois|tant que|après|avant)(?!\p{L})/iu
+const situe = (tete: string, suite: string) => tete !== '' && !ETAT_EN_TETE.test(tete) && !ANAPHORE.test(suite) && (CONDITION_EN_TETE.test(tete) || !CONJUGUE.test(tete))
+
 const court = (brut: string, taille: Taille): string => {
   const dit = souder(sansEntree(sansPoint(brut.slice(0, PHRASE_LUE))))
   const entiere = [...(PERSONNE.test(ACTIF.exec(dit)?.[1] ?? '') ? passifs(dit) : []), dit].find(x => tient(x, taille) && (x === dit || estPropre(x)))
@@ -301,7 +317,8 @@ const court = (brut: string, taille: Taille): string => {
   // Un chemin trop long se dit par son dernier nom.
   if (/^\S+[/\\]\S+$/.test(dit)) return court(dit.split(/[/\\]/).pop()!, taille)
   const nue = dit.replace(/\s*\([^)]*\)/g, '').replace(INCISE, '$1 ').replace(POLIMENT, '').replace(/ (?:maintenant|désormais|également|donc|tout\sde\ssuite)(?= )/g, '')
-  const tete = taille.estTitre ? '' : (EN_TETE.exec(nue)?.[0] ?? '')
+  const ouverture = EN_TETE.exec(nue)?.[0] ?? ''
+  const tete = !taille.estTitre || situe(ouverture, nue.slice(ouverture.length)) ? ouverture : ''
   const s = nue.slice(tete.length)
   const proposition = propositionDe(s)
   const nues = [proposition, sansArticle(proposition)]
@@ -474,8 +491,18 @@ const JOURS = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|janvier|févr
 const MOTS_DE_DATE = new RegExp(`(?<![\\p{L}\\d])(?:${JOURS}|le|la|ce|cet|cette|à|au|du|de|dès|avant|après|vers|entre|et|prochaine?|dernière?|1er|\\d{1,4}(?:\\s?(?:h|min|/\\d+))?(?:\\s?\\d{2})?)(?![\\p{L}\\d])`, 'giu')
 const estDate = (s: string) => new RegExp(`(?<!\\p{L})(?:${JOURS})(?!\\p{L})`, 'iu').test(s) && !/[\p{L}\d]/u.test(s.replace(MOTS_DE_DATE, ''))
 const enMinuscule = (s: string) => (/^(?:\p{Lu}{2}|\p{Lu}\p{Ll}+ \p{Lu})/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1))
+// « C'est envoyé, mais rien n'est parti » : coupé avant « mais », le titre laisse entendre qu'il y a une suite.
+const SUITE_CONTRAIRE = /,? (?:mais|sauf|pourtant|cependant|en revanche)(?!\p{L})/iu
+const avecReserve = (titre: string, entete: string) => {
+  const ou = entete.search(SUITE_CONTRAIRE)
+  if (titre === '' || ou < 0) return titre
+  const [avant, dit] = [entete.slice(0, ou), titre.toLowerCase()]
+  // Tourné autrement (« Notification envoyée »), le titre est celui de cette première moitié.
+  const sArreteLa = entete.toLowerCase().includes(dit) ? avant.toLowerCase().endsWith(dit) : court(avant, TITRE) === titre
+  return sArreteLa ? `${titre}…` : titre
+}
 const titreDe = (entete: string): string => {
-  const lu = court(entete, TITRE)
+  const lu = avecReserve(court(entete, TITRE), entete)
   const [, avant = '', suite = ''] = /^([^:]+?)\s?: (.+)$/.exec(entete) ?? []
   if (!suite || !estDate(avant) || lu.length > avant.length + 3) return lu
   const jour = avant.split(',')[0]!.trim()
@@ -490,6 +517,26 @@ const nomDeVoie = (entete: string): string => {
   return dit.length <= NOM_DE_VOIE ? poser(dit) : titreDe(entete)
 }
 
+// « Lu », tout seul, n'apprend rien : il prend la première ligne de ce qu'il couvre.
+const parlant = ({ liste = [], ...p }: Point): Point => {
+  const [premiere = '', ...suite] = liste
+  const estMuet = premiere !== '' && p.detail === '' && compter(p.titre) === 1
+  const lignes = estMuet ? suite : liste
+  const titre = estMuet ? `${p.titre} : ${enMinuscule(court(premiere, { ...TITRE, mots: TITRE.mots - 1, signes: TITRE.signes - p.titre.length - 3 }))}` : p.titre
+  return { ...p, titre, ...(lignes.length > 0 ? { liste: lignes } : {}) }
+}
+// Un mot seul, sans rien dessous, laisse sa place à ce qui dit quelque chose.
+const ditRien = (p: Point) => compter(p.titre) <= 1 && p.detail === '' && p.chiffre === '' && !p.liste && !p.livrable
+const quiParlent = (points: Point[]) => {
+  const dits = points.map(parlant)
+  const utiles = dits.filter(p => !ditRien(p))
+  return utiles.length > 0 ? utiles : dits
+}
+
+// « Alertes envoyées », avec « aucune » pour toute réponse, dirait le contraire : le titre garde sa réponse.
+const NULLE = /^(?:aucune?s?|rien|non|néant|zéro|0)$/i
+const avecSaReponse = (nom: string, reponse: string) => `${court(nom, { ...TITRE, signes: TITRE.signes - reponse.length - 3 })} : ${reponse.toLowerCase()}`
+
 type Matiere = { brut: string; sous: string[]; rubrique?: Genre }
 const pointDe = ({ brut, sous, rubrique }: Matiere, livrables: string[], estVoie = false): Point => {
   const [nom, corps] = enDeux(brut)
@@ -498,18 +545,22 @@ const pointDe = ({ brut, sous, rubrique }: Matiere, livrables: string[], estVoie
   const entete = sansRedite(sansPoint(nom || premiere), chiffre)
   // « Offre », tout seul, n'apprend rien : « Offre : 1 700 € » dit tout, quand ça tient.
   const ensemble = `${nom} : ${propositionDe(premiere.replace(EN_TETE, ''))}`
-  const estEnsemble = compter(nom) === 1 && premiere !== '' && tient(ensemble, TITRE)
+  const estNulle = nom !== '' && NULLE.test(sansPoint(premiere))
+  const estEnsemble = !estNulle && compter(nom) === 1 && premiere !== '' && tient(ensemble, TITRE)
   const date = nom && premiere && estDate(nom) ? titreDe(`${nom} : ${premiere}`) : ''
-  const titre = date || (estEnsemble ? sansPoint(ensemble) : estVoie ? nomDeVoie(entete) : titreDe(entete))
+  const titre = date || (estNulle ? avecSaReponse(nom, sansPoint(premiere)) : estEnsemble ? sansPoint(ensemble) : estVoie ? nomDeVoie(entete) : titreDe(entete))
   // Ce que le titre a laissé de côté se retrouve en entier au survol.
-  const estEntier = nuDe(titre) === nuDe(estEnsemble ? `${nom} ${premiere}` : entete)
-  const dit = nom && !estEnsemble ? [estEntier && !SUITE_EN_VIRGULE.test(brut) ? '' : nom, premiere].filter(Boolean).join(jointure(brut)) : estEntier ? '' : premiere
+  const estReuni = estNulle || estEnsemble
+  const estEntier = nuDe(titre) === nuDe(estReuni ? `${nom} ${premiere}` : entete)
+  const dit = nom && (!estReuni || (estNulle && !estEntier)) ? [estEntier && !SUITE_EN_VIRGULE.test(brut) ? '' : nom, premiere].filter(Boolean).join(jointure(brut)) : estEntier ? '' : premiere
   const [detail = '', ...suite] = [dit, ...reste].filter(Boolean)
   const liste = lignesDe([...sous.map(enClair), ...suite], [titre, detail])
   const livrable = livrableDe(enClair([brut, ...sous].join(' ')), livrables)
   // Ni le nom ni la première phrase ne le disent : un risque écrit plus bas colore quand même le point.
   const signe = SIGNES.find(([, forme]) => forme.test(brut))?.[0]
-  const genre = signe ?? (rubrique && sousRubrique(rubrique, [nom, premiere, ...reste])) ?? [nom, premiere].map(genreDe).find(g => g !== 'note') ?? (reste.some(p => genreDe(p) === 'risque') ? 'risque' : chiffre ? 'chiffre' : 'note')
+  // Rien de fait n'est pas « fait », et rien de cassé est une bonne nouvelle.
+  const sansObjet: Genre | null = estNulle ? (genreDe(nom) === 'risque' ? 'fait' : 'note') : null
+  const genre = signe ?? sansObjet ?? (rubrique && sousRubrique(rubrique, [nom, premiere, ...reste])) ?? [nom, premiere].map(genreDe).find(g => g !== 'note') ?? (reste.some(p => genreDe(p) === 'risque') ? 'risque' : chiffre ? 'chiffre' : 'note')
   return { genre, titre, detail: abreger(majuscule(detail), DETAIL_MAX), chiffre, ...(liste.length > 0 ? { liste } : {}), ...(livrable ? { livrable } : {}) }
 }
 
@@ -555,7 +606,7 @@ const pointsDe = (blocs: Bloc[], phrasesLibres: string[], livrables: string[]): 
   const listes = blocs.filter(estListe).slice(0, LUS_MAX)
   const enPhrases = parlantes.slice(0, LUS_MAX).map((brut): Matiere => ({ brut, sous: [] }))
   // Un tiret tout seul n'est pas une liste : il se lit avec les phrases.
-  return troisDe(uneDeChaque(sections.length >= 2 ? sections.flat().slice(0, LUS_MAX) : listes.length >= 2 ? listes : [...enPhrases, ...listes]).map(point), enPhrases.map(point))
+  return troisDe(quiParlent(uneDeChaque(sections.length >= 2 ? sections.flat().slice(0, LUS_MAX) : listes.length >= 2 ? listes : [...enPhrases, ...listes]).map(point)), enPhrases.map(point))
 }
 
 // --- Les options : seulement quand la question en offre vraiment ---
@@ -773,29 +824,59 @@ export const lireReponse = (demande: string, texte: string, livrables: string[] 
 
 // --- Ce que la personne a tapé, et rien de ce que l'application y ajoute ---
 
-const PAS_DE_LUI = /^\s*(<(?!pasted_content)|\[Request interrupted|This session is being continued|Caveat:)/i
+const PAS_DE_LUI =
+  /^\s*(<(?!pasted_content)|\[Request interrupted|\[Image: (source|original)|This session is being continued|Caveat:|Another Claude session sent a message|Base directory for this skill:|(The app was quit|Something went wrong) while you were working|Tool loaded\.\s*$)/i
 export const dansSesMots = (texte: string) => {
   const propre = texte.replace(/<(system-reminder|command-[a-z]+|local-command-[a-z]+)>[\s\S]*?<\/\1>/g, '').replace(/<\/?pasted_content[^>]*>/g, '\n')
   return PAS_DE_LUI.test(propre) ? '' : propre.trim()
 }
 
-type Message = { role: string; text: string; toolResults?: readonly unknown[] }
+type Message = { role: string; text: string; toolUses?: readonly unknown[]; toolResults?: readonly unknown[] }
+/** `estCoupe` : le texte précédait un geste, et rien ne l'a suivi. Claude travaillait encore quand tout s'est arrêté. */
+export type Echange = { demande: string; texte: string; estCoupe?: true }
+
+// Deux mots qui ne demandent rien : en réponse à un message de l'application, ils n'effacent pas la vraie réponse d'avant.
+export const estMince = (texte: string) => texte.trim().length < LONGUEUR_UTILE && !/\?\s*$/.test(texte)
 
 // Le dernier échange complet : sa demande, puis le dernier texte écrit en réponse.
-export const dernierEchange = (messages: readonly Message[]): { demande: string; texte: string } | null => {
+export const dernierEchange = (messages: readonly Message[]): Echange | null => {
+  let garde: Echange | null = null
   let demande = ''
-  let texte = ''
-  for (const m of messages) {
-    if (m.role === 'user') {
-      const dit = m.toolResults?.length ? '' : dansSesMots(m.text)
-      if (dit) {
-        demande = dit
-        texte = ''
-      }
-    } else if (m.role === 'assistant' && m.text.trim() !== '') texte = m.text
+  let tour = { texte: '', estAuto: false, estCoupe: false }
+  const ranger = () => {
+    const estAccessoire = tour.estAuto && garde !== null && !garde.estCoupe && estMince(tour.texte)
+    if (tour.texte && !estAccessoire) garde = { demande, texte: tour.texte, ...(tour.estCoupe ? { estCoupe: true as const } : {}) }
   }
-  return texte ? { demande, texte } : null
+  for (const m of messages) {
+    if (m.role === 'assistant') tour = { ...tour, texte: m.text.trim() === '' ? tour.texte : m.text, estCoupe: (m.toolUses?.length ?? 0) > 0 }
+    if (m.role !== 'user' || m.toolResults?.length || m.text.trim() === '') continue
+    const dit = dansSesMots(m.text)
+    ranger()
+    if (dit) {
+      demande = dit
+      garde = null
+    }
+    tour = { texte: '', estAuto: dit === '', estCoupe: false }
+  }
+  ranger()
+  return garde
 }
+
+export const ARRETS = {
+  aborted: { verdict: 'pause', resultat: 'Tu as arrêté Claude en route' },
+  error: { verdict: 'bloque', resultat: 'Réponse coupée avant la fin' },
+} as const
+// Arrêtée en route : ce qui était déjà écrit reste, mais plus rien n'avance sans un mot, et rien n'est à choisir.
+export const couper = (lue: Reponse, { verdict, resultat }: (typeof ARRETS)[keyof typeof ARRETS]): Reponse => ({
+  ...lue,
+  verdict,
+  question: '',
+  options: [],
+  forme: lue.forme === 'choix' ? 'points' : lue.forme,
+  resultat: lue.resultat || resultat,
+  suites: [REPRENDRE],
+  par: 'arret',
+})
 
 // --- La lecture du petit modèle ---
 
@@ -1019,6 +1100,13 @@ export const lireResume = (brut: string, base: Reponse, source: string, livrable
   }
 }
 
+// Un ancien titre coupé en plein élan (« Je lui ») se reprend depuis la phrase qu'il résumait ; « Alertes envoyées », suivi d'« aucune », retrouve sa réponse.
+const relire = (p: Point): Point => {
+  const [titre, reponse] = [titreDe(p.titre), sansPoint(p.detail)]
+  if (NULLE.test(reponse)) return { ...p, titre: avecSaReponse(p.titre, reponse), detail: '', genre: p.genre === 'risque' ? 'fait' : 'note' }
+  return { ...p, titre: SUSPENDU.test(titre) && p.detail !== '' ? titreDe(sansPoint(phrases(p.detail)[0] ?? p.detail)) : titre }
+}
+
 // La lecture gardée sur le disque, ou rien. Celles d'avant parlaient en phrases, sans temps de travail : elles se raccourcissent ici.
 export const lireGardee = (brut: string): Reponse | null => {
   try {
@@ -1047,12 +1135,13 @@ export const lireGardee = (brut: string): Reponse | null => {
       demande: court(g.demande, DEMANDE),
       resultat: court(g.resultat, RESULTAT),
       pourquoi: pourquoiDe(g.pourquoi),
-      points: g.points.map(({ liste, livrable, ...p }) => ({
-        ...p,
-        titre: titreDe(p.titre),
-        ...(textesDe(liste).length > 0 ? { liste: textesDe(liste) } : {}),
-        ...(typeof livrable === 'string' ? { livrable } : {}),
-      })),
+      points: quiParlent(
+        g.points.map(({ liste, livrable, ...p }) => ({
+          ...relire(p),
+          ...(textesDe(liste).length > 0 ? { liste: textesDe(liste) } : {}),
+          ...(typeof livrable === 'string' ? { livrable } : {}),
+        })),
+      ),
       suites: g.suites.map(s => ({ ...s, mot: court(s.mot, BOUTON) })),
       ...(notes.length > 0 ? { avis: notes.map(a => ({ ...(a as AvisLu), mieux: textesDe(a.mieux) })) } : {}),
     }

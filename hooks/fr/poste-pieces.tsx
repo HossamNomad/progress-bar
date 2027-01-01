@@ -257,7 +257,7 @@ const detail = (o: Outils, c: Commandes, cle: string, d: Demande, projets: Deman
   const app = estConversation(d.app) && d.app !== o.app ? d.app : null
   const adresse = lienDe({ ...(d.lien ? { lien: d.lien } : {}), ...(d.note ? { note: d.note } : {}) })
   return [
-    (d.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(d.etapes!, estFinie(d)), ETAPES_MAX),
+    (d.etapes?.length ?? 0) > 0 && listeEtapes(o, segmentsEtapes(d, estFinie(d)), ETAPES_MAX),
     projets.length > 0 && pile(o, projets.map((projet, i) => rangProjet(o, c, `${cle}-ligne-${i}`, { demande: d, projet })), 0),
     d.note ? dire(o, abreger(d.note, 420), { couleur: GRIS, lignes: 6 }) : null,
     boutons(o, [

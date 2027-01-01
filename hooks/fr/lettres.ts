@@ -80,13 +80,20 @@ const sansSuspens = (garde: string, nu: string): string => {
   return juste === garde ? garde : sansSuspens(juste, nu)
 }
 
+// « Trouver les vidéos libres (soirée, villa » : la parenthèse que la coupe laisse ouverte tombe avec ce qu'elle contient.
+const estOuverte = (texte: string) => texte.lastIndexOf('(') > texte.lastIndexOf(')')
+const sansParenthese = (texte: string) => {
+  const avant = texte.slice(0, texte.lastIndexOf('(')).trimEnd()
+  return estOuverte(texte) && /\p{L}{3}/u.test(avant) ? avant : texte
+}
+
 export const motsEntiers = (texte: string, lettres: number) => {
   const nu = texte.trim()
   if (nu.length <= lettres) return nu
   if (lettres < 3) return ''
   const fin = nu.slice(0, Math.floor(lettres) + 1).lastIndexOf(' ')
   if (fin < 0) return nu
-  const garde = sansSuspens(nu.slice(0, fin), nu)
+  const garde = sansSuspens(sansParenthese(nu.slice(0, fin)), nu)
   return garde.includes('«') && !garde.includes('»') ? garde.replace(/«\s*/, '') : garde || nu.slice(0, fin)
 }
 
@@ -101,7 +108,7 @@ export const phraseQuiTient = (texte: string, place: number, lettre: number = LE
   const nu = texte.replace(/\s+/g, ' ').trim()
   if (largeurDe(nu, lettre) <= place) return nu
   const lettres = lettresDans(nu, place, lettre)
-  const fin = [...nu.matchAll(PAUSE)].map(m => m.index).filter(i => i <= lettres).pop()
+  const fin = [...nu.matchAll(PAUSE)].map(m => m.index).filter(i => i <= lettres && !estOuverte(nu.slice(0, i))).pop()
   return fin !== undefined && largeurDe(nu.slice(0, fin), lettre) >= place * ASSEZ_DIT ? nu.slice(0, fin) : motsEntiers(nu, lettres)
 }
 
@@ -123,7 +130,7 @@ export const dansLaPlace = (texte: string, place: number, lettre: number = LETTR
   if (lignesPour(nu, place, lettre) <= lignes) return nu
   if (!estQuestion) return phraseEnLignes(nu, lignes, place, lettre)
   const debut = phraseEnLignes(nu, lignes, place - lettre, lettre)
-  return debut === '' ? '' : `${debut}…`
+  return debut === '' ? '' : `${debut.replace(/[\s,;:·—–-]+$/, '')}…`
 }
 
 // Une page porte souvent le nom du site après le sien : « Nos massages · Maison Lila ». Trop long, c'est le site qui tombe.

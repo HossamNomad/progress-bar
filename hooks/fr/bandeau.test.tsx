@@ -247,7 +247,8 @@ essai('« Régler » laisse le nom de la conversation suivre le travail, ou le f
 essai('Réduire va droit à une ligne ; Agrandir revient à la vue normale, puis ouvre tout le détail', async ($, on) => {
   const monde = ouvrirMonde(on)
   const monte = await monterBarre($, monde)
-  const tout = (await vu(monte)).length
+  const normale = await vu(monte)
+  const tout = normale.length
   await appuyer(monte, 'moins')
   expect(lu(monde, REGLAGE)).toEqual({ niveau: 'ligne' })
   const ligne = await vu(monte)
@@ -257,7 +258,11 @@ essai('Réduire va droit à une ligne ; Agrandir revient à la vue normale, puis
   expect((await vu(monte)).length).toBe(tout)
   await appuyer(monte, 'plus')
   expect(lu(monde, REGLAGE)).toEqual({ niveau: 'detail' })
-  expect((await vu(monte)).length > tout).toBe(true)
+  const detaillee = await vu(monte)
+  for (const enPlus of ['Ce qui reste', 'Avancées', 'À décider']) {
+    expect(normale).not.toContain(enPlus)
+    expect(detaillee).toContain(enPlus)
+  }
 })
 
 essai('Régler : cette conversation seule, sans images, puis tout remis comme au départ', async ($, on) => {

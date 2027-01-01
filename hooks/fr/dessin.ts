@@ -10,42 +10,42 @@ const CALME = '@media (prefers-reduced-motion:reduce){*{animation:none!important
 // Sur une photo assombrie.
 export const SUR_PHOTO: Record<EtatProjet, string> = {
   'a-faire': '#C9CDD3',
-  'en-cours': '#7DB5FF',
-  developpe: '#C4A7FF',
-  deploye: '#4ADE80',
-  fait: '#4ADE80',
-  bloque: '#FF8A80',
+  'en-cours': '#A3C4F5',
+  developpe: '#CBBAF7',
+  deploye: '#8AD8A8',
+  fait: '#8AD8A8',
+  bloque: '#F1A6A0',
   refuse: '#A7ACB6',
 }
 const SEGMENT_SUR_PHOTO: Record<EtatSegment, string> = {
-  fait: '#4ADE80',
-  'en-cours': '#7DB5FF',
-  developpe: '#C4A7FF',
-  bloque: '#FF8A80',
+  fait: '#8AD8A8',
+  'en-cours': '#A3C4F5',
+  developpe: '#CBBAF7',
+  bloque: '#F1A6A0',
   'a-faire': '#FFFFFF',
 }
 // Le fond d'une carte sans photo dit déjà son état.
 export const FONDS: Record<EtatProjet, string> = {
-  'a-faire': '#262931',
-  'en-cours': '#16233A',
-  developpe: '#241B3A',
-  deploye: '#12291C',
-  fait: '#12291C',
-  bloque: '#33181A',
-  refuse: '#1D1F24',
+  'a-faire': '#3C404A',
+  'en-cours': '#2E3E5B',
+  developpe: '#40375E',
+  deploye: '#2E4838',
+  fait: '#2E4838',
+  bloque: '#573538',
+  refuse: '#35383F',
 }
 // Sur le fond de l'application, clair ou sombre.
 export const SUR_FOND: Record<EtatProjet, string> = {
-  'a-faire': '#8A8F98',
-  'en-cours': '#3B82E6',
-  developpe: '#8B5CF6',
-  deploye: '#2E9E4F',
-  fait: '#2E9E4F',
-  bloque: '#DC4A3D',
-  refuse: '#8A8F98',
+  'a-faire': '#969BA3',
+  'en-cours': '#6690DC',
+  developpe: '#9480D6',
+  deploye: '#4FA578',
+  fait: '#4FA578',
+  bloque: '#D06E70',
+  refuse: '#969BA3',
 }
-export const ARDOISE = '#1C1F26'
-export const AMBRE = '#FFC247'
+export const ARDOISE = '#3A3F49'
+export const AMBRE = '#F0C479'
 
 export const n2 = (v: number) => Math.round(v * 100) / 100
 
@@ -212,7 +212,7 @@ export const barre = (segments: Segment[] | null, pct: number, couleur: string, 
 
 const PASTILLES = {
   toi: { fond: AMBRE, texte: '#2B1B00' },
-  ici: { fond: '#3B82E6', texte: '#FFFFFF' },
+  ici: { fond: '#5480CF', texte: '#FFFFFF' },
   neuf: { fond: '#FFFFFF', texte: '#14161B' },
   date: { fond: '#14161B', texte: '#FFFFFF' },
 }
@@ -223,7 +223,7 @@ export const pastille = (p: Pastille, x: number, y: number, anime: boolean) => {
   const l = largeurTexte(p.texte, 10) + 14
   // Le filet sombre la détache d'une capture blanche.
   return (
-    `<g${anime ? ' class="p"' : ''}>${boite(x - 1, y - 1, l + 2, 19, 9.5, '#000', 0.3)}${boite(x, y, l, 17, 8.5, c.fond, p.genre === 'date' ? 0.82 : 1)}` +
+    `<g${anime ? ' class="p"' : ''}>${boite(x - 1, y - 1, l + 2, 19, 9.5, '#000', 0.18)}${boite(x, y, l, 17, 8.5, c.fond, p.genre === 'date' ? 0.82 : 1)}` +
     `${ecrire(x + l / 2, y + 12, p.texte, { corps: 10, couleur: c.texte, graisse: 600, ancre: 'middle' })}</g>`
   )
 }
@@ -232,7 +232,7 @@ export const pastille = (p: Pastille, x: number, y: number, anime: boolean) => {
 const ouvrir = (mot: string, x: number, y: number, anime: boolean) => {
   const l = largeurTexte(mot, 11) + 33
   return (
-    `<g${anime ? ' class="p"' : ''}>${boite(x - 1, y - 1, l + 2, 23, 11.5, '#000', 0.3)}${boite(x, y, l, 21, 10.5, '#FFFFFF')}` +
+    `<g${anime ? ' class="p"' : ''}>${boite(x - 1, y - 1, l + 2, 23, 11.5, '#000', 0.18)}${boite(x, y, l, 21, 10.5, '#FFFFFF')}` +
     `${ecrire(x + 10, y + 14.4, mot, { corps: 11, couleur: '#14161B', graisse: 600 })}` +
     `<path d="M${n2(x + l - 17)} ${n2(y + 14)}l6.5-6.5m-5 0h5v5" fill="none" stroke="#14161B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>`
   )
@@ -255,7 +255,7 @@ export const lisere = (x: number, y: number, l: number, h: number, rayon: number
 export const voile = (hautDuTexte: number, rayon: number, l: number, h: number) => {
   const t = Math.max(0, hautDuTexte / h)
   return (
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="${n2(Math.max(0, t - 0.3))}" stop-opacity="0"/><stop offset="${n2(t)}" stop-opacity=".86"/><stop offset="1" stop-opacity=".96"/></linearGradient></defs>` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="${n2(Math.max(0, t - 0.3))}" stop-opacity="0"/><stop offset="${n2(t)}" stop-opacity=".78"/><stop offset="1" stop-opacity=".9"/></linearGradient></defs>` +
     `<rect width="${n2(l)}" height="${n2(h)}" rx="${rayon}" fill="url(#g)"/>`
   )
 }
@@ -574,7 +574,7 @@ export const petiteVue = (v: Vue, l: number, h: number, choisie: boolean) =>
     photoDans(v.photo, 0, 0, l, h, 'c', 6) +
       etiquette(v.nom, 4, h - 18, 8.5) +
       (choisie
-        ? `<rect x="1" y="1" width="${n2(l - 2)}" height="${n2(h - 2)}" rx="5" fill="none" stroke="#3B82E6" stroke-width="2"/>`
+        ? `<rect x="1" y="1" width="${n2(l - 2)}" height="${n2(h - 2)}" rx="5" fill="none" stroke="#6690DC" stroke-width="2"/>`
         : lisere(0, 0, l, h, 6)),
   )
 
@@ -585,14 +585,14 @@ export const pouls = (n: number) =>
   svg(
     14,
     14,
-    `<!--${n}--><circle cx="7" cy="7" r="3" fill="#3B82E6"/><circle class="o" cx="7" cy="7" r="3" fill="none" stroke="#3B82E6" stroke-width="1.5"/>`,
+    `<!--${n}--><circle cx="7" cy="7" r="3" fill="#6690DC"/><circle class="o" cx="7" cy="7" r="3" fill="none" stroke="#6690DC" stroke-width="1.5"/>`,
     '.o{opacity:0;transform-origin:7px 7px;animation:o 2.4s ease-out 25}@keyframes o{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(2.1)}}',
   )
 
 export const COCHE = svg(
   14,
   14,
-  '<circle cx="7" cy="7" r="6" fill="#2E9E4F"/><path class="c" pathLength="1" d="M4 7.3 6.2 9.5 10.2 4.9" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
+  '<circle cx="7" cy="7" r="6" fill="#4FA578"/><path class="c" pathLength="1" d="M4 7.3 6.2 9.5 10.2 4.9" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>',
   '.c{stroke-dasharray:1;animation:c .32s cubic-bezier(.2,.8,.2,1) .1s backwards}@keyframes c{from{stroke-dashoffset:1}}',
 )
 
@@ -607,7 +607,7 @@ export const elan = (jours: number[], l: number, h: number) => {
     jours
       .map((v, i) => {
         const hauteur = v === 0 ? 2 : Math.max(4, (h * v) / plus)
-        return boite(i * (largeur + e), h - hauteur, largeur, hauteur, Math.min(2, largeur / 2), i === jours.length - 1 ? '#2E9E4F' : '#8A8F98', v === 0 ? 0.35 : 1)
+        return boite(i * (largeur + e), h - hauteur, largeur, hauteur, Math.min(2, largeur / 2), i === jours.length - 1 ? '#4FA578' : '#969BA3', v === 0 ? 0.35 : 1)
       })
       .join(''),
   )
